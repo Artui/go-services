@@ -1,0 +1,11 @@
+data: {"type":"RUN_STARTED","threadId":"th1","runId":"r1","input":{"context":[],"messages":[{"id":"u1","role":"user","content":"hello"}],"runId":"r1","threadId":"th1","tools":[]}}
+
+data: {"messages":[{"content":"hello","id":"u1","role":"user"}],"type":"MESSAGES_SNAPSHOT"}
+
+id: 2
+data: {"type":"TEXT_MESSAGE_START","messageId":"m1","role":"assistant"}
+
+id: 3
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m1","delta":"Half"}
+
+data: {"code":"interrupted","message":"the run ended without finishing","type":"RUN_ERROR"}

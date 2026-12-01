@@ -46,6 +46,18 @@ func WithListLimit(n int) HandlerOption {
 // is what tells the web component a run store is there; and
 // POST /<id>/read/ marks the thread read, answering 204.
 //
+// A store that is a RunLog adds GET /<id>/events/, the thread's latest run
+// replayed from ?after=<seq>: with Accept: text/event-stream an AG-UI stream of
+// the run's RUN_STARTED, a MESSAGES_SNAPSHOT of the conversation and the run's
+// messages as they stood at after, the opener of each item still open there,
+// then every frame logged after it with id: <seq>, until the run's terminal
+// frame; a run that ended without one closes on a RUN_ERROR coded with why,
+// interrupted for a run whose client went away. Without that header it answers
+// a JSON page, {thread_id, run_id, status, events: [{seq, event}], after,
+// done}, of at most ?limit=100 entries (500 at most), with an ETag. WithRuns
+// adds POST /<id>/cancel/, which stops the thread's live run, answering 202,
+// or 404 when this process serves none.
+//
 // userID resolves the caller as aguiadk.WithUserID does, and should be the
 // same function: an error or an empty id is refused with 401, or 403 for an
 // error wrapping services.ErrPermission. Another user's thread is 404.
@@ -55,6 +67,7 @@ func Handler(store Store, userID func(context.Context) (string, error), opts ...
 		poll: defaultPoll, heartbeat: 15 * time.Second, watchFor: defaultWatchFor,
 	}
 	h.runs, _ = store.(RunStore)
+	h.log, _ = store.(RunLog)
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -86,6 +99,8 @@ func WithWatch(poll, heartbeat, duration time.Duration) HandlerOption {
 type handler struct {
 	store  Store
 	runs   RunStore
+	log    RunLog
+	live   *Runs
 	userID func(context.Context) (string, error)
 	limit  int
 
@@ -122,12 +137,26 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case id == "":
 		h.list(w, r, user)
-	case h.runs != nil && strings.Count(id, "/") == 1 && strings.HasSuffix(id, "/read"):
-		h.read(w, r, user, strings.TrimSuffix(id, "/read"))
-	case strings.Contains(id, "/"):
-		writeError(w, http.StatusNotFound, "not found")
-	default:
+	case !strings.Contains(id, "/"):
 		h.detail(w, r, user, id)
+	default:
+		h.sub(w, r, user, id)
+	}
+}
+
+// sub serves the routes under a thread, each where the store or WithRuns
+// supports it.
+func (h *handler) sub(w http.ResponseWriter, r *http.Request, user, path string) {
+	id, route, _ := strings.Cut(path, "/")
+	switch {
+	case route == "read" && h.runs != nil:
+		h.read(w, r, user, id)
+	case route == "events" && h.log != nil:
+		h.events(w, r, user, id)
+	case route == "cancel" && h.live != nil:
+		h.cancel(w, r, user, id)
+	default:
+		writeError(w, http.StatusNotFound, "not found")
 	}
 }
 

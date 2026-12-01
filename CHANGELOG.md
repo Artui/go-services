@@ -669,6 +669,37 @@ kernel v0.7.2, aguix v0.7.0, adkx v0.2.0.
 
 ## [Unreleased]
 
+### Added
+
+- **`aguistore` logs each run and replays it from any point.** `RunLog` is a
+  third store interface, met by `Memory` and by `SQL` (two new tables,
+  `aguistore_logs` and `aguistore_log_events`, created by `OpenSQL` and deleted
+  with the thread). `aguistore.NewRuns` logs every frame aguix streams, through
+  `Runs.Options()` on `aguix.Handler`, and `Runs.Agent` wraps the agent so a run
+  can be cancelled; `aguistore.WithRuns` hands both to `Handler`. Its floor on
+  `aguix` rises to v0.7.1, the release with `WithObserver` and `WithOnFinish`.
+  - **`GET <id>/events/?after=<seq>`** answers SSE that opens with the run's
+    RUN_STARTED (its new turn as `input`), a MESSAGES_SNAPSHOT of the thread
+    and of what the run had said by `after`, and the opener of each item still
+    open there (a tool call's with its arguments so far), then the rest of the
+    log with `id: <seq>` and the live tail until the run ends. Without SSE it
+    answers one JSON page, `{thread_id, run_id, status, events: [{seq, event}],
+    after, done}`, 100 events by default and 500 at most, with an ETag. The
+    client's `verifyEvents` accepts a replay from any `after`, and its applier
+    files the messages the live run filed.
+  - **A run that ends with no terminal frame**, its client gone or its agent
+    panicked, is logged as failed, and its replay ends on a RUN_ERROR coded
+    `interrupted`.
+  - **`POST <id>/cancel/`** answers 202 for a run this process serves and 404
+    otherwise. The run closes what it left open and finishes cancelled, as a
+    run past `aguix.WithRunTimeout` does.
+  - What it does not do: each frame is one store write, deltas unmerged; a run
+    is followed without polling, and cancelled, only by the process serving
+    it; a process that dies mid-run leaves its log running, so a follower ends
+    when its watch duration does.
+- **`scripts/agui-wire/verify-transcripts.mjs` reads `aguistore`'s recorded
+  replays too**, and checks each against the live run it replays.
+
 ## [0.7.2] - 2026-12-01
 
 ### Added

@@ -1,5 +1,5 @@
-// Checks every SSE transcript the aguix and aguiadk tests record against the
-// client that reads them.
+// Checks every SSE transcript the aguix, aguiadk and aguistore tests record
+// against the client that reads them.
 //
 // The Go tests write each run's response body to <module>/testdata/agui/transcripts
 // and fail when a run's bytes drift from it, so these files are what the server
@@ -20,6 +20,12 @@
 // frames. The client's own default applier, starting from no messages, must file
 // the same ones, activities included.
 //
+// An aguistore transcript is a run log replayed from a cut, its logged frames
+// each led by an `id:` line. One named <run>.<cut>.sse beside a <run>.live.sse,
+// the run as it streamed, must bring the client's default applier, starting from
+// no messages, to the turn the client sent (the input the log adds to RUN_STARTED)
+// followed by what the applier files from the live run.
+//
 // A transcript is stored without the body's final blank line, which the
 // repository's end-of-file hook would strip; it is put back before splitting.
 //
@@ -37,7 +43,7 @@ import { EventSchemas } from "@ag-ui/core/schemas";
 import { from, lastValueFrom, tap, toArray } from "rxjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const dirs = ["aguix", "aguiadk"].map((module) =>
+const dirs = ["aguix", "aguiadk", "aguistore"].map((module) =>
   join(here, "..", "..", module, "testdata", "agui", "transcripts"),
 );
 
@@ -48,6 +54,7 @@ function frames(body) {
   }
   return chunks.map((chunk, i) => {
     const where = `frame ${i + 1}`;
+    chunk = chunk.replace(/^id: \d+\n/, "");
     if (!chunk.startsWith("data: ") || chunk.includes("\n")) {
       throw new Error(`${where} is not one data line: ${chunk}`);
     }
@@ -103,6 +110,34 @@ async function checkMessages(name, events) {
   }
 }
 
+async function messagesFrom(events) {
+  const agent = new HttpAgent({ url: "http://unused.invalid" });
+  const mutations = await lastValueFrom(
+    defaultApplyEvents(input([]), from(events), agent, []).pipe(toArray()),
+  );
+  return JSON.parse(JSON.stringify(mutations.filter((m) => m.messages !== undefined).at(-1)?.messages ?? []));
+}
+
+async function checkReplay(dir, name, events) {
+  const match = /^(.+)\.([^.]+)\.sse$/.exec(name);
+  if (!match || match[2] === "live") return false;
+  let live;
+  try {
+    live = frames(readFileSync(join(dir, `${match[1]}.live.sse`), "utf8"));
+  } catch (err) {
+    if (err.code === "ENOENT") return false;
+    throw err;
+  }
+  const turn = events[0].input?.messages ?? [];
+  const ran = await messagesFrom(live);
+  const want = [...turn.filter((m) => !ran.some((r) => r.id === m.id)), ...ran];
+  const got = await messagesFrom(events);
+  if (!isDeepStrictEqual(got, want)) {
+    throw new Error(`the replay files ${JSON.stringify(got)}, the live run ${JSON.stringify(want)}`);
+  }
+  return true;
+}
+
 function input(messages, state = {}) {
   return {
     threadId: "thread",
@@ -148,7 +183,8 @@ for (const dir of dirs) {
       if (dir.includes("aguiadk")) {
         await checkMessages(name, events);
       }
-      console.log(`ok   ${name}${state ? " (state applied)" : ""}`);
+      const replayed = dir.includes("aguistore") && (await checkReplay(dir, name, events));
+      console.log(`ok   ${name}${state ? " (state applied)" : ""}${replayed ? " (replay matches the run)" : ""}`);
     } catch (err) {
       failed++;
       console.error(`FAIL ${name}: ${err.message}`);

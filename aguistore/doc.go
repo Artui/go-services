@@ -28,6 +28,16 @@
 // WithWatch). Each stored activity's last snapshot is in the thread, where the
 // run sent it.
 //
+// Both are also a RunLog, so a run outlives the request that started it. Runs
+// logs every frame aguix streams; GET /<id>/events/ replays the thread's run
+// from any point as SSE, then follows it to its end, and POST /<id>/cancel/
+// stops it. A reload, a second tab or a dropped connection picks the run up
+// where it was:
+//
+//	live := aguistore.NewRuns(store, userID)
+//	runs, _ := aguix.Handler(live.Agent(agent), live.Options()...)
+//	threads := aguistore.Handler(store, userID, aguistore.WithRuns(live))
+//
 // ADKMemory is ADK's long-term memory in a third table, for aguiadk's
 // WithMemory: load_memory and preload_memory then recall a user's earlier
 // threads, from the same database. Open the stores with WithMemory naming it,
