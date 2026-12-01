@@ -374,6 +374,11 @@ func TestTheEventsPage(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(body, `"after":40,"done":true,"events":[]`) {
 		t.Errorf("past the end: %d %s", status, body)
 	}
+	appendEvent(t, r.store, "alice", "th3", "r9", 1, `{"type":"RUN_STARTED","threadId":"th3","runId":"r9"}`)
+	status, _, body = r.read(t, http.MethodGet, "/threads/th3/events/", "alice", "")
+	if status != http.StatusOK || !strings.Contains(body, `"after":1,"done":false`) {
+		t.Errorf("a short page of a running run: %d %s", status, body)
+	}
 	for _, query := range []string{"after=-1", "after=x", "limit=0", "limit=501", "limit=x"} {
 		if status, _, _ := r.read(t, http.MethodGet, "/threads/th1/events/?"+query, "alice", ""); status != http.StatusBadRequest {
 			t.Errorf("%s: %d", query, status)

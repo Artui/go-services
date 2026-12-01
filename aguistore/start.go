@@ -40,10 +40,11 @@ func WithMaxBodyBytes(limit int64) RunsOption {
 //     on after its client leaves. Its response streams the run while the
 //     client stays, and its log replays it after;
 //   - POST /resume/<run_id>/ answers the run the thread is parked on: 404
-//     unless the thread's log ends on run_id waiting, 400 naming in
-//     "unanswered" each interrupt its resume leaves out, and otherwise a run
-//     whose RUN_STARTED carries parentRunId: run_id. An agent such as
-//     aguiadk's bridge rebuilds a resume from the stored thread.
+//     unless it is parked on run_id (the store's run status decides where it
+//     names a run, otherwise the thread's log), 400 naming in "unanswered"
+//     each interrupt its resume leaves out, and otherwise a run whose
+//     RUN_STARTED carries parentRunId: run_id. An agent such as aguiadk's
+//     bridge rebuilds a resume from the stored thread.
 //
 // The path is matched from its end, so the handler serves with or without
 // http.StripPrefix. An anonymous run is neither claimed nor detached, and a

@@ -341,18 +341,19 @@ func TestADirectoryRefusesAnAgentItCannotServe(t *testing.T) {
 }
 
 func TestAWaitingThreadNamesItsRunOnlyWhereARunsHandlerResumesIt(t *testing.T) {
-	m := NewMemory()
-	waitingIn(t, m, "th1", "r1")
-	for _, c := range []struct {
-		opts []HandlerOption
-		want string
-	}{
-		{nil, ""},
-		{[]HandlerOption{WithRuns(NewRuns(m, userFromContext))}, `"run_id":"r1"`},
-	} {
-		rec := dirGet(t, Handler(m, userFromContext, c.opts...), "/", "alice")
-		if got := strings.Contains(rec.Body.String(), `"run_id"`); got != (c.want != "") || !strings.Contains(rec.Body.String(), c.want) {
-			t.Errorf("%s", rec.Body)
+	eachLog(t, func(t *testing.T, m logStore) {
+		waitingIn(t, m.(RunStore), "th1", "r1")
+		for _, c := range []struct {
+			opts []HandlerOption
+			want string
+		}{
+			{nil, ""},
+			{[]HandlerOption{WithRuns(NewRuns(m, userFromContext))}, `"run_id":"r1"`},
+		} {
+			rec := dirGet(t, Handler(m, userFromContext, c.opts...), "/", "alice")
+			if got := strings.Contains(rec.Body.String(), `"run_id"`); got != (c.want != "") || !strings.Contains(rec.Body.String(), c.want) {
+				t.Errorf("%s", rec.Body)
+			}
 		}
-	}
+	})
 }

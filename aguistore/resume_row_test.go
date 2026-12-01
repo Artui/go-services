@@ -87,6 +87,19 @@ func TestAResumeNamesWhatTheRowLeavesUnanswered(t *testing.T) {
 	}
 }
 
+func TestARowWhoseRunNoLongerWaitsParksNothing(t *testing.T) {
+	m := NewMemory()
+	r, _ := parkedIn(t, m)
+	if _, _, err := m.StartRun(context.Background(), "alice", "th1", "r1", nil); err != nil {
+		t.Fatal(err)
+	}
+	must(t, m.FinishRun(context.Background(), "alice", "th1", "r1", StatusWaiting, "", json.RawMessage(`[{"id":"int-c1"}]`)))
+	m.runs["alice"]["th1"].status = StatusIdle
+	if status, _, body := r.read(t, http.MethodPost, "/agent/resume/r1/", "alice", resumeInput("th1", "r2", "int-c1")); status != http.StatusNotFound {
+		t.Errorf("%d %s", status, body)
+	}
+}
+
 func TestARowThatNamesNoRunLeavesTheLogToDecide(t *testing.T) {
 	r, answered := parkedRig(t)
 	must(t, r.store.SaveThread(context.Background(), "alice", "th1", nil))

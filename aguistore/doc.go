@@ -28,13 +28,15 @@
 // WithWatch). Each stored activity's last snapshot is in the thread, where the
 // run sent it.
 //
-// Both are also a RunLog, so a run outlives the request that started it. Runs
-// logs every frame aguix streams; GET /<id>/events/ replays the thread's run
-// from any point as SSE, then follows it to its end, and POST /<id>/cancel/
-// stops it. A reload, a second tab or a dropped connection picks the run up
-// where it was. Runs.Handler serves the agent: a second start on a busy thread
-// answers 409, a run that asks to detach outlives its request under
-// WithDetach, and POST resume/<run_id>/ answers a parked run:
+// Both are also a RunLog, so a run can be read back after the request that
+// started it. Runs logs every frame aguix streams; GET /<id>/events/ replays
+// the thread's run from any point as SSE, then follows it to its end, and
+// POST /<id>/cancel/ stops it. A second tab, or a follower that dropped,
+// picks the run up where it was; a run whose own client leaves ends, and
+// replays as interrupted, unless it detached. Runs.Handler serves the agent:
+// a second start on a busy thread answers 409, a run that asks to detach
+// outlives its request under WithDetach, so a reload picks it up, and POST
+// resume/<run_id>/ answers a parked run:
 //
 //	live := aguistore.NewRuns(store, userID, aguistore.WithDetach(time.Hour))
 //	runs, _ := live.Handler(agent)

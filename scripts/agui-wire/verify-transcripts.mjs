@@ -28,9 +28,9 @@
 //
 // The aguistore directory's agents.json and capabilities.json, written by the Go
 // tests from what GET agents/ answers, must each parse through @ag-ui/core's
-// AgentCapabilitiesSchema unchanged, and every key in them and in each section
-// must be one the schema names: its objects are loose, so a misspelt key would
-// parse and reach no client.
+// AgentCapabilitiesSchema unchanged, and every key at every depth the schema
+// declares an object must be one it names: its objects are loose, so a misspelt
+// key would parse and reach no client.
 //
 // A transcript is stored without the body's final blank line, which the
 // repository's end-of-file hook would strip; it is put back before splitting.
@@ -198,13 +198,24 @@ for (const dir of dirs) {
   }
 }
 const directory = join(here, "..", "..", "aguistore", "testdata", "agui", "directory");
-function undeclared(capabilities) {
-  const shape = AgentCapabilitiesSchema.shape;
-  const stray = Object.keys(capabilities).filter((key) => !(key in shape));
-  for (const [section, value] of Object.entries(capabilities)) {
-    if (section in shape && section !== "custom") {
-      const known = shape[section].unwrap().shape;
-      stray.push(...Object.keys(value).filter((key) => !(key in known)).map((key) => `${section}.${key}`));
+function inner(schema) {
+  let at = schema;
+  while (at && !at.shape && typeof at.unwrap === "function") {
+    at = at.unwrap();
+  }
+  return at?.shape;
+}
+
+function undeclared(value, shape, path = "") {
+  const stray = [];
+  for (const [key, child] of Object.entries(value)) {
+    if (!(key in shape)) {
+      stray.push(path + key);
+      continue;
+    }
+    const nested = inner(shape[key]);
+    if (nested && child !== null && typeof child === "object" && !Array.isArray(child)) {
+      stray.push(...undeclared(child, nested, `${path}${key}.`));
     }
   }
   return stray;
@@ -222,7 +233,7 @@ for (const [name, pick] of Object.entries(declared)) {
     }
     for (const capabilities of all) {
       const parsed = AgentCapabilitiesSchema.parse(capabilities);
-      const stray = undeclared(capabilities);
+      const stray = undeclared(capabilities, AgentCapabilitiesSchema.shape);
       if (stray.length > 0) {
         throw new Error(`keys the schema does not name: ${stray.join(", ")}`);
       }

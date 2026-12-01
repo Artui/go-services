@@ -106,6 +106,13 @@ func TestEveryStoreScopesALogToItsUserAndDeletesItWithTheThread(t *testing.T) {
 		if _, ok := readLog(t, s, "alice", "th1", 0, 0); ok {
 			t.Error("the log outlived its thread")
 		}
+		if db, ok := s.(*SQL); ok {
+			var left int
+			row := db.db.QueryRowContext(ctx, db.q(`SELECT COUNT(*) FROM aguistore_log_events WHERE user_id = ? AND thread_id = ?`), "alice", "th1")
+			if err := row.Scan(&left); err != nil || left != 0 {
+				t.Errorf("%d of the log's frames outlived its thread: %v", left, err)
+			}
+		}
 		if page, ok := readLog(t, s, "bob", "th1", 0, 0); !ok || seqs(page) != `1={"bob":true} ` {
 			t.Errorf("bob's log went with alice's thread: %s", seqs(page))
 		}

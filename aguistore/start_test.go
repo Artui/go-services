@@ -166,6 +166,15 @@ func TestADetachWithNoBoundEndsWithItsClient(t *testing.T) {
 	}
 }
 
+func TestAStartThatDoesNotAskToDetachEndsWithItsClientUnderWithDetach(t *testing.T) {
+	started := make(chan struct{})
+	r := newServedRig(t, NewMemory(), gated(started, nil, halfSaid, nil), WithDetach(time.Minute))
+	r.startAndLeave(t, runInput("th1", "r1", askHello), started)
+	if page := await(t, r.store, "alice", "th1"); page.Status != StatusFailed || page.Reason != "interrupted" {
+		t.Errorf("%+v", page)
+	}
+}
+
 func TestADetachedRunWhoseAgentPanickedReplaysAsInterrupted(t *testing.T) {
 	var mu sync.Mutex
 	var reported []error
