@@ -44,6 +44,10 @@
 // memory.InMemoryService keeps memory for the life of the process;
 // aguistore.OpenADKMemory keeps it in the same databases as aguistore's SQL
 // store. Both replace a thread added again, keeping only its latest version.
+// The agent needs ADK's loadmemorytool or preloadmemorytool to recall
+// anything, and under Anonymous every caller shares one memory. A store opened
+// with aguistore.WithMemory deletes a thread's memory with the thread; ADK's
+// in-memory service has no delete, so what it holds outlives the thread.
 //
 // # Prompt caching and large results
 //

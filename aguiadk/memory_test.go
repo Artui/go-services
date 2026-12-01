@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Artui/go-services/aguix"
 	"google.golang.org/adk/v2/agent"
@@ -37,6 +38,9 @@ func (r *recordingMemory) AddSessionToMemory(ctx context.Context, s session.Sess
 	defer r.mu.Unlock()
 	if r.fail != nil {
 		return r.fail
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	var texts []string
 	for ev := range s.Events().All() {
@@ -218,5 +222,67 @@ func TestWithMemoryRefusesNil(t *testing.T) {
 	if _, err := New(rememberer(t, &scriptLLM{}), asUser("ada"), WithMemory(nil)); err == nil ||
 		!strings.Contains(err.Error(), "WithMemory needs a memory service") {
 		t.Errorf("New took a nil memory service: %v", err)
+	}
+}
+
+func TestAMemoryThatFailsRecordsTheRunFailedAfterTheThreadIsSaved(t *testing.T) {
+	store := newRunMem()
+	rec := newRecordingMemory()
+	rec.fail = errors.New("memory unavailable")
+	s := serve(t, mustNew(t, rememberer(t, &scriptLLM{}), WithThreadStore(store), WithMemory(rec)),
+		input("run-1", text("user", "Hi.")))
+	wantRunError(t, s, "adding the run to memory")
+	if got := store.ends; len(got) != 1 || got[0].status != "failed" || got[0].reason != "error" {
+		t.Errorf("the run ended %+v", got)
+	}
+	if got := ids(store.thread("anonymous", "thread-1")); !slices.Equal(got, []string{"user:user-Hi.", "assistant:run-1-1"}) {
+		t.Errorf("the thread memory failed on holds %v", got)
+	}
+}
+
+func TestACancelledRunIsNotAddedToMemory(t *testing.T) {
+	rec := newRecordingMemory()
+	soon := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), 50*time.Millisecond)
+			defer cancel()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+	serve(t, mustNew(t, rememberer(t, &scriptLLM{steps: []step{{block: true}}}), WithMemory(rec)),
+		input("run-1", text("user", "Hi.")), soon)
+	if got := rec.adds(); len(got) != 0 {
+		t.Errorf("a cancelled run was added: %q", got)
+	}
+}
+
+// cancellingStore saves, then cancels the request, as a client that leaves
+// once its thread is saved does.
+type cancellingStore struct {
+	*memStore
+	cancel func()
+}
+
+func (s cancellingStore) SaveThread(ctx context.Context, user, thread string, messages []aguix.Message) error {
+	defer s.cancel()
+	return s.memStore.SaveThread(ctx, user, thread, messages)
+}
+
+func TestARunWhoseClientLeavesAfterTheSaveIsStillAddedToMemory(t *testing.T) {
+	rec := newRecordingMemory()
+	var cancel context.CancelFunc
+	store := cancellingStore{memStore: newMemStore(), cancel: func() { cancel() }}
+	leaving := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, c := context.WithCancel(r.Context())
+			cancel = c
+			defer c()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+	serve(t, mustNew(t, rememberer(t, &scriptLLM{}), WithThreadStore(store), WithMemory(rec)),
+		input("run-1", text("user", "Hi.")), leaving)
+	if got := rec.adds(); !slices.Equal(got, []string{"aguiadk/anonymous/thread-1: Hi. | Done."}) {
+		t.Errorf("the saved thread was not remembered: %q", got)
 	}
 }

@@ -25,9 +25,10 @@ import (
 // the endpoint is open by design.
 func Anonymous(context.Context) (string, error) { return "anonymous", nil }
 
-// appName names the per-run session's application. The session lives for one
-// run in a store of its own, so the name only has to be non-empty.
-const appName = "aguiadk"
+// AppName is the ADK application every run's session is under, and so the app
+// a memory service (WithMemory) files each thread under: aguistore.WithMemory
+// takes it to forget a deleted thread. Changing it orphans every stored memory.
+const AppName = "aguiadk"
 
 // Option configures the agent New returns.
 type Option func(*bridge)
@@ -78,7 +79,7 @@ func New(root agent.Agent, opts ...Option) (aguix.Agent, error) {
 	plugins := runner.PluginConfig{Plugins: []*plugin.Plugin{sinkPlugin(), instructionsPlugin(), toolReachPlugin()}}
 	b.newRunner = func(svc session.Service) (*runner.Runner, error) {
 		return runner.New(runner.Config{
-			AppName: appName, Agent: root, SessionService: svc, MemoryService: b.memory, PluginConfig: plugins,
+			AppName: AppName, Agent: root, SessionService: svc, MemoryService: b.memory, PluginConfig: plugins,
 		})
 	}
 	for _, opt := range opts {
@@ -242,7 +243,7 @@ func (b *bridge) prepare(
 ) (*runner.Runner, session.Service, error) {
 	svc := b.newService()
 	created, err := svc.Create(ctx, &session.CreateRequest{
-		AppName: appName, UserID: userID, SessionID: threadID, State: state,
+		AppName: AppName, UserID: userID, SessionID: threadID, State: state,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("aguiadk: creating the run's session: %w", err)
