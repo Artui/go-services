@@ -61,6 +61,8 @@ func TestMemorySearchMatchesADKsInMemoryService(t *testing.T) {
 		{"half a snake_case name", "call load_memory now", "load"},
 		{"an ASCII word is not a substring", "bookshelf", "book"},
 		{"a non-ASCII word is a substring", "Straßenbahn", "straße"},
+		{"a decomposed word inside a composed one", "Une caf\u00e9teria.", "cafe\u0301"},
+		{"a composed word inside a decomposed one", "Une cafe\u0301teria.", "caf\u00e9"},
 		{"no shared word", "owls in barns", "herons"},
 	}
 	for _, c := range cases {
