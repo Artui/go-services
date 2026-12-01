@@ -185,3 +185,24 @@ func TestAWatchStopsWhenAWriteFails(t *testing.T) {
 		}
 	}
 }
+
+// A zero poll would panic time.NewTicker, and a zero duration end each watch at once.
+func TestAWatchSetToNothingOrLessKeepsTheDefaults(t *testing.T) {
+	for _, d := range []time.Duration{0, -time.Second} {
+		h := Handler(seeded(t), nil, WithWatch(d, d, d)).(*handler)
+		if h.poll != 2*time.Second || h.watchFor != 5*time.Minute || h.heartbeat != d {
+			t.Errorf("WithWatch(%v): poll %v, heartbeat %v, duration %v", d, h.poll, h.heartbeat, h.watchFor)
+		}
+		// Served directly, since net/http would recover a panic and show only a dropped stream.
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		r := httptest.NewRequestWithContext(ctx, "GET", "/threads/", nil)
+		r.Header.Set("Accept", "text/event-stream")
+		r.Header.Set("X-User", "alice")
+		w := httptest.NewRecorder()
+		mount(seeded(t), WithWatch(d, 0, d)).ServeHTTP(w, r)
+		if w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "id: ") {
+			t.Errorf("WithWatch(%v, 0, %v): %d %s", d, d, w.Code, w.Body)
+		}
+	}
+}

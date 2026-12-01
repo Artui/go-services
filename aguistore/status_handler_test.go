@@ -98,3 +98,25 @@ func TestTheReadRoute(t *testing.T) {
 type failingReads struct{ *Memory }
 
 func (failingReads) MarkRead(context.Context, string, string) error { return errors.New("disk full") }
+
+type recordingReads struct {
+	*Memory
+	marked *[]string
+}
+
+func (r recordingReads) MarkRead(_ context.Context, _, threadID string) error {
+	*r.marked = append(*r.marked, threadID)
+	return nil
+}
+
+// A store that takes any id shows the route's own refusal, not its not-found.
+func TestTheReadRouteTakesOneSegmentAsTheThreadID(t *testing.T) {
+	var marked []string
+	h := mount(recordingReads{NewMemory(), &marked})
+	if got := do(t, h, "POST", "/threads/a/b/read/", "alice", ""); got.status != http.StatusNotFound || len(marked) != 0 {
+		t.Errorf("%d, marked %q", got.status, marked)
+	}
+	if got := do(t, h, "POST", "/threads/a/read/", "alice", ""); got.status != http.StatusNoContent || len(marked) != 1 {
+		t.Errorf("%d, marked %q", got.status, marked)
+	}
+}

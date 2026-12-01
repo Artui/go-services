@@ -628,6 +628,10 @@ adkx v0.2.0.
 
 ### Changed
 
+- **`aguistore`'s dialects name only the servers CI runs: PostgreSQL 17 and
+  MySQL 8.4.** `Postgres` and `MySQL` claimed 13 and 8.0.19 and later, which
+  nothing tested; `SQLite`'s doc comment now names the tested driver instead of a
+  minimum version. `WithDialect`, `WithWatch` and `RunStore` gain Examples.
 - **`adkx` moves to ADK v2.8.0 and Go 1.26.10, and its tools now run in an ADK
   agent.** See the `adkx/v0.2.0` paragraph under Adapters; `conformance` and `example` follow, and `make check-floors`
   names the new floors.
@@ -641,6 +645,15 @@ adkx v0.2.0.
   green.
 
 ### Fixed
+
+- **Two calls of one step sharing a call id keep their own results in
+  `aguiadk`.** Failed delegations to two agents could swap their redacted texts,
+  and a plain failed call could take a failed delegation's redaction, sending
+  the sub-agent's error text to the client.
+
+- **`aguistore.WithWatch` with a poll interval of zero or less no longer panics
+  the first threads watch.** It keeps the default 2s, and a duration of zero or
+  less keeps the default 5 minutes rather than ending each watch at once.
 
 - **A `SchemaFor` type whose zero value marshals to `null` is told how to fix
   that.** The refusal at registration blamed a defined type losing its

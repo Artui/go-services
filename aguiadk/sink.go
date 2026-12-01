@@ -36,8 +36,8 @@ type sink struct {
 	// issued holds the sub-agent ids handed out, so none repeats.
 	issued map[string]bool
 
-	// failures queues, per call id, each failed top-level delegation or cancelled
-	// call until its result is sent.
+	// failures queues, per call id and tool name, each failed top-level delegation
+	// or cancelled call until its result is sent.
 	failures map[string][]failure
 
 	// live sends a frame now, for what is only worth seeing while it happens.
@@ -228,16 +228,20 @@ func returned(ctx agent.Context, ok bool) {
 	c.mu.Unlock()
 	if !again {
 		// A cancelled call's error quotes whatever cancelled it, a sibling's error say.
-		if agent, run := c.delegated(); !ok && c.parent == nil && (run != "" || ctx.Err() != nil) {
+		if delegate, run := c.delegated(); !ok && c.parent == nil && (run != "" || ctx.Err() != nil) {
 			id, name := c.named()
 			if run == "" {
-				agent = name
+				delegate = name
 			}
+			key := failureKey(id, name)
 			c.sink.mu.Lock()
-			c.sink.failures[id] = append(c.sink.failures[id], failure{agent: agent, cancelled: ctx.Err() != nil})
+			c.sink.failures[key] = append(c.sink.failures[key], failure{agent: delegate, cancelled: ctx.Err() != nil})
 			c.sink.mu.Unlock()
 		}
 		finished(ctx, c, ok)
 		progress(ctx, c, phaseToolResult, &ok)
 	}
 }
+
+// failureKey holds the name too: a model may give two calls of a step one id.
+func failureKey(call, tool string) string { return call + "\x00" + tool }
