@@ -84,7 +84,7 @@ func (ss skillSet) body(ctx context.Context, name string) (string, bool, error) 
 	}
 	// A name no SKILL.md may carry is never looked up, so typed text never
 	// reaches a source as a path.
-	if skill.Validate(&skill.Frontmatter{Name: name, Description: name}) != nil {
+	if !pickable(name) {
 		return "", false, nil
 	}
 	for _, src := range ss.sources {
@@ -100,6 +100,12 @@ func (ss skillSet) body(ctx context.Context, name string) (string, bool, error) 
 		return text, true, nil
 	}
 	return "", false, nil
+}
+
+// pickable reports whether a source's skill may carry name, the skills
+// specification's rule, so a run asks a source for it and a catalog lists it.
+func pickable(name string) bool {
+	return skill.Validate(&skill.Frontmatter{Name: name, Description: name}) == nil
 }
 
 func checkSkill(name string, s Skill) error {
@@ -149,6 +155,9 @@ type skillEntry struct {
 // source's skill is titled by its name and described by its frontmatter's
 // description; the sources are listed on every request, so a skill added to
 // one appears without a restart, and a source that fails to list answers 500.
+// A source's name the skills specification refuses is not listed, as no run
+// asks for it; a skill whose SKILL.md body is blank is listed, though picking
+// it adds nothing.
 // A name in skills wins over a source's, an earlier source over a later, as
 // WithSkills resolves them; a nil source is skipped. A skill still names an
 // internal workflow, so mount it behind the same authentication as the
@@ -191,7 +200,7 @@ func (ss skillSet) found(ctx context.Context) (map[string]*skill.Frontmatter, er
 			return nil, err
 		}
 		for _, fm := range fms {
-			if fm == nil {
+			if fm == nil || !pickable(fm.Name) {
 				continue
 			}
 			if _, seen := found[fm.Name]; !seen {

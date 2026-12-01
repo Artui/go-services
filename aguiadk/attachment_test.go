@@ -148,7 +148,7 @@ func TestMalformedRefsAreSkipped(t *testing.T) {
 		``:                         "user:text(look)",
 		`"text"`:                   "user:text(look)",
 		`{"attachments":"file-1"}`: "user:text(look)",
-		`{"attachments":[5,{"name":"x"},{"id":""},{"id":7},{"id":"file-2","name":"r.pdf"}]}`: "user:text(look) inline(application/pdf,%PDF)",
+		`{"attachments":[5,{"name":"x"},{"id":""},{"id":7},{"id":"file-1","name":7},{"id":"file-2","name":"r.pdf"}]}`: "user:text(look) inline(application/pdf,%PDF)",
 	} {
 		a, llm := filesAgent(t, "alice", WithAttachments(aliceFiles))
 		in := aguix.RunInput{ThreadID: "t", RunID: "r", Messages: []aguix.Message{
@@ -160,5 +160,35 @@ func TestMalformedRefsAreSkipped(t *testing.T) {
 		if got := llm.requests[0]; len(got) != 1 || got[0] != want {
 			t.Errorf("%s: %q", metadata, got)
 		}
+	}
+}
+
+// countingReader counts the reads of each id.
+type countingReader struct {
+	fileReader
+	reads map[string]int
+}
+
+func (r countingReader) ReadAttachment(ctx context.Context, userID, id string) (string, []byte, bool, error) {
+	r.reads[id]++
+	return r.fileReader.ReadAttachment(ctx, userID, id)
+}
+
+func TestARunReadsEachAttachmentOnce(t *testing.T) {
+	reader := countingReader{aliceFiles, map[string]int{}}
+	a, llm := filesAgent(t, "alice", WithAttachments(reader))
+	twice := json.RawMessage(`{"attachments":[{"id":"file-2","name":"r.pdf"},{"id":"file-2","name":"r.pdf"}]}`)
+	in := aguix.RunInput{ThreadID: "t", RunID: "r", Messages: []aguix.Message{
+		{ID: "u1", Role: "user", Content: aguix.TextContent("look"), Metadata: twice},
+		{ID: "a1", Role: "assistant", Content: aguix.TextContent("A report.")},
+		{ID: "u2", Role: "user", Content: aguix.TextContent("again"), Metadata: twice},
+	}}
+	if s := serve(t, a, in); len(s.errs) > 0 {
+		t.Fatal(s.errs)
+	}
+	pdf := "inline(application/pdf,%PDF)"
+	want := "user:text(look) " + pdf + " " + pdf
+	if got := llm.requests[0]; reader.reads["file-2"] != 1 || len(got) != 3 || got[0] != want {
+		t.Errorf("%d reads; contents %q", reader.reads["file-2"], got)
 	}
 }

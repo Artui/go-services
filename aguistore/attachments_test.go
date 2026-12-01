@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -298,5 +299,61 @@ func TestTheUploadRouteRefusesWhatItDoesNotServe(t *testing.T) {
 	got := post(t, mountAttachments(failingAttachments{NewMemory()}), "alice", body, ct)
 	if got.status != http.StatusInternalServerError || got.body != `{"error":"internal error"}` {
 		t.Errorf("a failing store: %d %s", got.status, got.body)
+	}
+}
+
+// countedBody counts the bytes the handler reads of a request body.
+type countedBody struct {
+	io.Reader
+	read *int64
+}
+
+func (c countedBody) Read(p []byte) (int, error) {
+	n, err := c.Reader.Read(p)
+	*c.read += int64(n)
+	return n, err
+}
+
+func (countedBody) Close() error { return nil }
+
+func TestAFormLargerThanTheCapIsRefusedBeforeItIsRead(t *testing.T) {
+	const limit = 1 << 20
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	junk, _ := form.CreateFormField("junk")
+	_, _ = junk.Write(bytes.Repeat([]byte("j"), 8*limit))
+	header := textproto.MIMEHeader{}
+	header.Set("Content-Disposition", `form-data; name="file"; filename="x.png"`)
+	header.Set("Content-Type", "image/png")
+	file, _ := form.CreatePart(header)
+	_, _ = file.Write(pngBytes)
+	_ = form.Close()
+	var read int64
+	r := httptest.NewRequest(http.MethodPost, "/attachments/", nil)
+	r.Body = countedBody{&body, &read}
+	r.Header.Set("X-User", "alice")
+	r.Header.Set("Content-Type", form.FormDataContentType())
+	w := httptest.NewRecorder()
+	mountAttachments(NewMemory(), WithMaxAttachmentSize(limit)).ServeHTTP(w, r)
+	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), `"error":`) || read > 2*limit {
+		t.Errorf("%d %s after reading %d bytes", w.Code, w.Body, read)
+	}
+}
+
+func TestAFileThatCrossesTheFormsCapIsRefusedWith413(t *testing.T) {
+	const limit = 1 << 10
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	junk, _ := form.CreateFormField("junk")
+	_, _ = junk.Write(bytes.Repeat([]byte("j"), formSlack))
+	header := textproto.MIMEHeader{}
+	header.Set("Content-Disposition", `form-data; name="file"; filename="x.png"`)
+	header.Set("Content-Type", "image/png")
+	file, _ := form.CreatePart(header)
+	_, _ = file.Write(append(bytes.Clone(pngBytes), bytes.Repeat([]byte{0}, limit-len(pngBytes))...))
+	_ = form.Close()
+	got := post(t, mountAttachments(NewMemory(), WithMaxAttachmentSize(limit)), "alice", &body, form.FormDataContentType())
+	if got.status != http.StatusRequestEntityTooLarge || !strings.Contains(got.body, "form is larger") {
+		t.Errorf("%d %s", got.status, got.body)
 	}
 }

@@ -31,7 +31,8 @@ type AttachmentReader interface {
 // client declared, after the turn's text. A ref the reader does not find, the
 // user's own deleted file or another user's id, becomes a line of text naming
 // the file, so a thread outlives its files; a reader's error fails the run. A
-// malformed ref is skipped, as the web component skips it.
+// ref without an id, or one that does not decode, is skipped, and a run reads
+// each id once, however many turns carry it.
 //
 // Every run sends every file in the conversation again, so cap the uploads
 // (aguistore.WithMaxAttachmentSize). Without this option the refs are ignored.
@@ -78,18 +79,25 @@ func (b *bridge) filesOf(ctx context.Context, userID string) attachParts {
 	if b.attachments == nil {
 		return nil
 	}
+	read := map[string]*genai.Part{}
 	return func(m aguix.Message) ([]*genai.Part, error) {
 		var parts []*genai.Part
 		for _, ref := range refs(m) {
-			mimeType, data, found, err := b.attachments.ReadAttachment(ctx, userID, ref.ID)
-			switch {
-			case err != nil:
-				return nil, fmt.Errorf("aguiadk: reading attachment %q: %w", ref.ID, err)
-			case !found:
-				parts = append(parts, genai.NewPartFromText(fmt.Sprintf("[The attached file %q is no longer available.]", ref.Name)))
-			default:
-				parts = append(parts, genai.NewPartFromBytes(data, mimeType))
+			part, seen := read[ref.ID]
+			if !seen {
+				mimeType, data, found, err := b.attachments.ReadAttachment(ctx, userID, ref.ID)
+				if err != nil {
+					return nil, fmt.Errorf("aguiadk: reading attachment %q: %w", ref.ID, err)
+				}
+				if found {
+					part = genai.NewPartFromBytes(data, mimeType)
+				}
+				read[ref.ID] = part
 			}
+			if part == nil {
+				part = genai.NewPartFromText(fmt.Sprintf("[The attached file %q is no longer available.]", ref.Name))
+			}
+			parts = append(parts, part)
 		}
 		return parts, nil
 	}

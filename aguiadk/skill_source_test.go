@@ -56,7 +56,7 @@ func (a askedSource) LoadInstructions(_ context.Context, name string) (string, e
 type nilSource struct{ skill.Source }
 
 func (nilSource) ListFrontmatters(context.Context) ([]*skill.Frontmatter, error) {
-	return []*skill.Frontmatter{nil, {Name: "audit", Description: "Audit the ledger."}}, nil
+	return []*skill.Frontmatter{nil, {Name: "audit", Description: "Audit the ledger."}, {Name: "Not/Picked", Description: "x"}}, nil
 }
 
 func catalogBody(t *testing.T, h http.Handler) (int, string) {

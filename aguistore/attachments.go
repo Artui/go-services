@@ -113,6 +113,7 @@ func (a *attachments) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		notAllowed(w, "POST")
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, a.max+formSlack)
 	name, declared, data, status, problem := a.file(r)
 	if problem != "" {
 		writeError(w, status, problem)
@@ -143,6 +144,9 @@ func (a *attachments) file(r *http.Request) (name, declared string, data []byte,
 	}
 	for {
 		part, err := form.NextPart()
+		if tooLarge(err) {
+			return "", "", nil, http.StatusRequestEntityTooLarge, "the form is larger than the upload limit"
+		}
 		if err != nil {
 			return "", "", nil, http.StatusBadRequest, "the form has no file field"
 		}
@@ -151,6 +155,8 @@ func (a *attachments) file(r *http.Request) (name, declared string, data []byte,
 		}
 		data, err := io.ReadAll(io.LimitReader(part, a.max+1))
 		switch {
+		case tooLarge(err):
+			return "", "", nil, http.StatusRequestEntityTooLarge, "the form is larger than the upload limit"
 		case err != nil:
 			return "", "", nil, http.StatusBadRequest, "the file did not arrive whole"
 		case int64(len(data)) > a.max:
@@ -161,6 +167,16 @@ func (a *attachments) file(r *http.Request) (name, declared string, data []byte,
 		name = cmp.Or(name[strings.LastIndex(name, `\`)+1:], "attachment")
 		return name, part.Header.Get("Content-Type"), data, 0, ""
 	}
+}
+
+// formSlack is what a form may hold beyond its file: the boundaries, each part's
+// headers and a few small fields.
+const formSlack = 64 << 10
+
+// tooLarge reports whether err is the body passing its MaxBytesReader cap.
+func tooLarge(err error) bool {
+	var limit *http.MaxBytesError
+	return errors.As(err, &limit)
 }
 
 // baseType is a media type without its parameters, lower-cased.

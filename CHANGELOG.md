@@ -765,7 +765,8 @@ component's upload route. Its floors: kernel v0.7.2, aguix v0.7.1, unchanged.
   `AttachmentRef` it reads, `{id, name, mime, size}`. The mime is the part's
   declared type, or the sniffed one when it declares none or
   `application/octet-stream`. A file past `WithMaxAttachmentSize` (10 MiB by
-  default) is 413; a type outside `WithAttachmentTypes` (PDF, PNG, JPEG, GIF and
+  default) is 413, and so is a form past the cap by more than 64 KiB, refused
+  as it is read; a type outside `WithAttachmentTypes` (PDF, PNG, JPEG, GIF and
   WebP by default) is 415; a form with no file is 400; each answers
   `{"error": ...}`, which the component shows on the chip. There is no download
   route, so the ref carries no `url`.
@@ -784,14 +785,15 @@ other, so neither floor rises.
   on that turn as inline data, under the stored mime, after the turn's text. A
   ref the reader does not find, a deleted file or another user's id, becomes a
   line naming the file, so a thread outlives its files; a reader's error fails
-  the run. Neither module imports the other: `example/` holds the two
+  the run. A run reads each id once, however many turns carry it, and skips a
+  ref without an id or one that does not decode. Neither module imports the other: `example/` holds the two
   signatures together.
 - **`aguiadk.WithSkills` and `aguiadk.SkillCatalog` take ADK skill sources**,
   `skill.Source` from `tool/skilltoolset/skill` (a directory of `SKILL.md`
   files through `skill.NewFileSystemSource`, for one), after the map, as a
   variadic, so an existing call compiles unchanged. The catalog lists a
   source's skill by its frontmatter name, titled by it and described by its
-  description, and reads the sources on every request, so a skill added to one
+  description (a name the skills specification refuses is not listed), and reads the sources on every request, so a skill added to one
   appears without a restart; a source that fails to list answers 500. A run
   whose latest user message opens with `/name` reads that skill's `SKILL.md`
   instructions when it starts. A name in the map shadows a source's, and an
