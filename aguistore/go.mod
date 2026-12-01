@@ -3,7 +3,7 @@ module github.com/Artui/go-services/aguistore
 go 1.26.10
 
 require (
-	github.com/Artui/go-services v0.7.1
+	github.com/Artui/go-services v0.7.2
 	github.com/Artui/go-services/aguix v0.6.0
 	github.com/go-sql-driver/mysql v1.10.2
 	github.com/jackc/pgx/v5 v5.13.0
