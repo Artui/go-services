@@ -1,5 +1,5 @@
-// Checks every SSE transcript the aguix and aguiadk tests record against the
-// client that reads them.
+// Checks every SSE transcript the aguix, aguiadk and aguistore tests record
+// against the client that reads them.
 //
 // The Go tests write each run's response body to <module>/testdata/agui/transcripts
 // and fail when a run's bytes drift from it, so these files are what the server
@@ -20,6 +20,18 @@
 // frames. The client's own default applier, starting from no messages, must file
 // the same ones, activities included.
 //
+// An aguistore transcript is a run log replayed from a cut, its logged frames
+// each led by an `id:` line. One named <run>.<cut>.sse beside a <run>.live.sse,
+// the run as it streamed, must bring the client's default applier, starting from
+// no messages, to the turn the client sent (the input the log adds to RUN_STARTED)
+// followed by what the applier files from the live run.
+//
+// The aguistore directory's agents.json and capabilities.json, written by the Go
+// tests from what GET agents/ answers, must each parse through @ag-ui/core's
+// AgentCapabilitiesSchema unchanged, and every key at every depth the schema
+// declares an object must be one it names: its objects are loose, so a misspelt
+// key would parse and reach no client.
+//
 // A transcript is stored without the body's final blank line, which the
 // repository's end-of-file hook would strip; it is put back before splitting.
 //
@@ -33,11 +45,11 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import { HttpAgent, defaultApplyEvents, verifyEvents } from "@ag-ui/client";
-import { EventSchemas } from "@ag-ui/core/schemas";
+import { AgentCapabilitiesSchema, EventSchemas } from "@ag-ui/core/schemas";
 import { from, lastValueFrom, tap, toArray } from "rxjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const dirs = ["aguix", "aguiadk"].map((module) =>
+const dirs = ["aguix", "aguiadk", "aguistore"].map((module) =>
   join(here, "..", "..", module, "testdata", "agui", "transcripts"),
 );
 
@@ -48,6 +60,7 @@ function frames(body) {
   }
   return chunks.map((chunk, i) => {
     const where = `frame ${i + 1}`;
+    chunk = chunk.replace(/^id: \d+\n/, "");
     if (!chunk.startsWith("data: ") || chunk.includes("\n")) {
       throw new Error(`${where} is not one data line: ${chunk}`);
     }
@@ -103,6 +116,34 @@ async function checkMessages(name, events) {
   }
 }
 
+async function messagesFrom(events) {
+  const agent = new HttpAgent({ url: "http://unused.invalid" });
+  const mutations = await lastValueFrom(
+    defaultApplyEvents(input([]), from(events), agent, []).pipe(toArray()),
+  );
+  return JSON.parse(JSON.stringify(mutations.filter((m) => m.messages !== undefined).at(-1)?.messages ?? []));
+}
+
+async function checkReplay(dir, name, events) {
+  const match = /^(.+)\.([^.]+)\.sse$/.exec(name);
+  if (!match || match[2] === "live") return false;
+  let live;
+  try {
+    live = frames(readFileSync(join(dir, `${match[1]}.live.sse`), "utf8"));
+  } catch (err) {
+    if (err.code === "ENOENT") return false;
+    throw err;
+  }
+  const turn = events[0].input?.messages ?? [];
+  const ran = await messagesFrom(live);
+  const want = [...turn.filter((m) => !ran.some((r) => r.id === m.id)), ...ran];
+  const got = await messagesFrom(events);
+  if (!isDeepStrictEqual(got, want)) {
+    throw new Error(`the replay files ${JSON.stringify(got)}, the live run ${JSON.stringify(want)}`);
+  }
+  return true;
+}
+
 function input(messages, state = {}) {
   return {
     threadId: "thread",
@@ -148,11 +189,62 @@ for (const dir of dirs) {
       if (dir.includes("aguiadk")) {
         await checkMessages(name, events);
       }
-      console.log(`ok   ${name}${state ? " (state applied)" : ""}`);
+      const replayed = dir.includes("aguistore") && (await checkReplay(dir, name, events));
+      console.log(`ok   ${name}${state ? " (state applied)" : ""}${replayed ? " (replay matches the run)" : ""}`);
     } catch (err) {
       failed++;
       console.error(`FAIL ${name}: ${err.message}`);
     }
+  }
+}
+const directory = join(here, "..", "..", "aguistore", "testdata", "agui", "directory");
+function inner(schema) {
+  let at = schema;
+  while (at && !at.shape && typeof at.unwrap === "function") {
+    at = at.unwrap();
+  }
+  return at?.shape;
+}
+
+function undeclared(value, shape, path = "") {
+  const stray = [];
+  for (const [key, child] of Object.entries(value)) {
+    if (!(key in shape)) {
+      stray.push(path + key);
+      continue;
+    }
+    const nested = inner(shape[key]);
+    if (nested && child !== null && typeof child === "object" && !Array.isArray(child)) {
+      stray.push(...undeclared(child, nested, `${path}${key}.`));
+    }
+  }
+  return stray;
+}
+
+const declared = {
+  "capabilities.json": (body) => [body],
+  "agents.json": (body) => body.agents.map((agent) => agent.capabilities),
+};
+for (const [name, pick] of Object.entries(declared)) {
+  try {
+    const all = pick(JSON.parse(readFileSync(join(directory, name), "utf8")));
+    if (all.length === 0) {
+      throw new Error("no capabilities to check");
+    }
+    for (const capabilities of all) {
+      const parsed = AgentCapabilitiesSchema.parse(capabilities);
+      const stray = undeclared(capabilities, AgentCapabilitiesSchema.shape);
+      if (stray.length > 0) {
+        throw new Error(`keys the schema does not name: ${stray.join(", ")}`);
+      }
+      if (!isDeepStrictEqual(parsed, capabilities)) {
+        throw new Error(`the client reads ${JSON.stringify(capabilities)} as ${JSON.stringify(parsed)}`);
+      }
+    }
+    console.log(`ok   ${name} (${all.length} capabilities parsed unchanged)`);
+  } catch (err) {
+    failed++;
+    console.error(`FAIL ${name}: ${err.message}`);
   }
 }
 process.exit(failed === 0 ? 0 : 1);

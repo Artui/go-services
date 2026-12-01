@@ -46,15 +46,28 @@ func WithListLimit(n int) HandlerOption {
 // is what tells the web component a run store is there; and
 // POST /<id>/read/ marks the thread read, answering 204.
 //
+// A store that is a RunLog adds GET /<id>/events/, the thread's latest run
+// replayed from ?after=<seq>: with Accept: text/event-stream an AG-UI stream of
+// the run's RUN_STARTED, a MESSAGES_SNAPSHOT of the conversation and the run's
+// messages as they stood at after, the opener of each item still open there,
+// then every frame logged after it with id: <seq>, until the run's terminal
+// frame; a run that ended without one closes on a RUN_ERROR coded with why,
+// interrupted for a run whose client went away. Without that header it answers
+// a JSON page, {thread_id, run_id, status, events: [{seq, event}], after,
+// done}, of at most ?limit=100 entries (500 at most), with an ETag. WithRuns
+// adds POST /<id>/cancel/, which stops the thread's live run, answering 202,
+// or 404 when this process serves none, and gives a waiting row its run_id,
+// the run the Runs handler's POST resume/<run_id>/ answers.
+//
 // userID resolves the caller as aguiadk.WithUserID does, and should be the
 // same function: an error or an empty id is refused with 401, or 403 for an
 // error wrapping services.ErrPermission. Another user's thread is 404.
 func Handler(store Store, userID func(context.Context) (string, error), opts ...HandlerOption) http.Handler {
 	h := &handler{
-		store: store, userID: userID, limit: 100,
-		poll: defaultPoll, heartbeat: 15 * time.Second, watchFor: defaultWatchFor,
+		store: store, userID: userID, limit: defaultListLimit, watchTiming: defaultWatchTiming,
 	}
 	h.runs, _ = store.(RunStore)
+	h.log, _ = store.(RunLog)
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -62,9 +75,12 @@ func Handler(store Store, userID func(context.Context) (string, error), opts ...
 }
 
 const (
-	defaultPoll     = 2 * time.Second
-	defaultWatchFor = 5 * time.Minute
+	defaultListLimit = 100
+	defaultPoll      = 2 * time.Second
+	defaultWatchFor  = 5 * time.Minute
 )
+
+var defaultWatchTiming = watchTiming{poll: defaultPoll, heartbeat: 15 * time.Second, watchFor: defaultWatchFor}
 
 // WithWatch sets how often the threads watch reads the list, every 2s by
 // default; how long it stays quiet before a heartbeat comment, 15s (zero or
@@ -86,10 +102,12 @@ func WithWatch(poll, heartbeat, duration time.Duration) HandlerOption {
 type handler struct {
 	store  Store
 	runs   RunStore
+	log    RunLog
+	live   *Runs
 	userID func(context.Context) (string, error)
 	limit  int
 
-	poll, heartbeat, watchFor time.Duration
+	watchTiming
 }
 
 // threadRow's run keys are raw so a served status can say null, as
@@ -104,6 +122,7 @@ type threadRow struct {
 	LastReadAt json.RawMessage `json:"last_read_at,omitempty"`
 	Reason     json.RawMessage `json:"reason,omitempty"`
 	Interrupts json.RawMessage `json:"interrupts,omitempty"`
+	RunID      string          `json:"run_id,omitempty"`
 }
 
 const maxTitle = 255
@@ -122,12 +141,26 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case id == "":
 		h.list(w, r, user)
-	case h.runs != nil && strings.Count(id, "/") == 1 && strings.HasSuffix(id, "/read"):
-		h.read(w, r, user, strings.TrimSuffix(id, "/read"))
-	case strings.Contains(id, "/"):
-		writeError(w, http.StatusNotFound, "not found")
-	default:
+	case !strings.Contains(id, "/"):
 		h.detail(w, r, user, id)
+	default:
+		h.sub(w, r, user, id)
+	}
+}
+
+// sub serves the routes under a thread, each where the store or WithRuns
+// supports it.
+func (h *handler) sub(w http.ResponseWriter, r *http.Request, user, path string) {
+	id, route, _ := strings.Cut(path, "/")
+	switch {
+	case route == "read" && h.runs != nil:
+		h.read(w, r, user, id)
+	case route == "events" && h.log != nil:
+		h.events(w, r, user, id)
+	case route == "cancel" && h.live != nil:
+		h.cancel(w, r, user, id)
+	default:
+		writeError(w, http.StatusNotFound, "not found")
 	}
 }
 
@@ -168,27 +201,38 @@ func (h *handler) listing(ctx context.Context, user string, limit int) ([]byte, 
 	if err != nil {
 		return nil, "", err
 	}
+	return tagged(map[string]any{"threads": threadRows(threads, h.runs != nil, h.live != nil)})
+}
+
+// tagged encodes body with its ETag.
+func tagged(body any) ([]byte, string, error) {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, "", fmt.Errorf("aguistore: a stored thread's interrupts do not encode: %w", err)
+	}
+	sum := sha256.Sum256(encoded)
+	return encoded, `"` + hex.EncodeToString(sum[:16]) + `"`, nil
+}
+
+// threadRows are the list's rows: with each run's keys when the store keeps
+// them, and a waiting row's run_id when its agent answers resume/<run_id>/.
+func threadRows(threads []Thread, runs, resumable bool) []threadRow {
 	rows := make([]threadRow, 0, len(threads))
 	for _, t := range threads {
 		row := threadRow{
 			ThreadID: t.ID, Title: t.Title, Preview: t.Preview,
 			UpdatedAt: t.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		}
-		if h.runs != nil {
-			h.status(&row, t)
+		if runs {
+			status(&row, t, resumable)
 		}
 		rows = append(rows, row)
 	}
-	body, err := json.Marshal(map[string]any{"threads": rows})
-	if err != nil {
-		return nil, "", fmt.Errorf("aguistore: a stored thread's interrupts do not encode: %w", err)
-	}
-	sum := sha256.Sum256(body)
-	return body, `"` + hex.EncodeToString(sum[:16]) + `"`, nil
+	return rows
 }
 
 // status fills a row's run keys as django-ag-ui's thread_status_fields does.
-func (h *handler) status(row *threadRow, t Thread) {
+func status(row *threadRow, t Thread, resumable bool) {
 	row.Status, row.LastReadAt = cmp.Or(t.Status, StatusIdle), json.RawMessage("null")
 	if !t.LastReadAt.IsZero() {
 		row.LastReadAt, _ = json.Marshal(t.LastReadAt.UTC().Format(time.RFC3339Nano))
@@ -203,6 +247,9 @@ func (h *handler) status(row *threadRow, t Thread) {
 		row.Interrupts = t.Interrupts
 		if len(row.Interrupts) == 0 {
 			row.Interrupts = json.RawMessage("[]")
+		}
+		if resumable {
+			row.RunID = t.RunID
 		}
 	}
 }

@@ -1,0 +1,6 @@
+data: {"type":"RUN_STARTED","threadId":"th1","runId":"r1","input":{"context":[],"messages":[{"id":"u1","role":"user","content":"hello"}],"runId":"r1","threadId":"th1","tools":[]}}
+
+data: {"messages":[{"content":"hello","id":"u1","role":"user"},{"content":"thinking","id":"rm1","role":"reasoning"},{"content":"Looking it up.","id":"m1","role":"assistant","toolCalls":[{"function":{"arguments":"{\"q\":\"x\"}","name":"lookup"},"id":"c1","type":"function"}]},{"content":"found","id":"t1","role":"tool","toolCallId":"c1"},{"id":"c2","role":"assistant","toolCalls":[{"function":{"arguments":"{}","name":"fetch"},"id":"c2","type":"function"}]},{"content":"sub","id":"m2","role":"assistant","subagentRunId":"sa1"},{"content":"Done.","id":"m3","role":"assistant"}],"type":"MESSAGES_SNAPSHOT"}
+
+id: 27
+data: {"type":"RUN_FINISHED","threadId":"th1","runId":"r1"}

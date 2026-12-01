@@ -1,0 +1,9 @@
+data: {"type":"RUN_STARTED","threadId":"th1","runId":"r2","parentRunId":"r1"}
+
+data: {"type":"TEXT_MESSAGE_START","messageId":"m2","role":"assistant"}
+
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m2","delta":"Deleted."}
+
+data: {"type":"TEXT_MESSAGE_END","messageId":"m2"}
+
+data: {"type":"RUN_FINISHED","threadId":"th1","runId":"r2"}

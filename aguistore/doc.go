@@ -28,6 +28,32 @@
 // WithWatch). Each stored activity's last snapshot is in the thread, where the
 // run sent it.
 //
+// Both are also a RunLog, so a run can be read back after the request that
+// started it. Runs logs every frame aguix streams; GET /<id>/events/ replays
+// the thread's run from any point as SSE, then follows it to its end, and
+// POST /<id>/cancel/ stops it. A second tab, or a follower that dropped,
+// picks the run up where it was; a run whose own client leaves ends, and
+// replays as interrupted, unless it detached. Runs.Handler serves the agent:
+// a second start on a busy thread answers 409, a run that asks to detach
+// outlives its request under WithDetach, so a reload picks it up, and POST
+// resume/<run_id>/ answers a parked run:
+//
+//	live := aguistore.NewRuns(store, userID, aguistore.WithDetach(time.Hour))
+//	runs, _ := live.Handler(agent)
+//	threads := aguistore.Handler(store, userID, aguistore.WithRuns(live))
+//
+// Under WithRuns a waiting thread's row also names the run_id to resume.
+// Directory lists the agents a user may reach at GET agents/, with the
+// capabilities each declares, and merges their threads into one inbox at GET
+// inbox/, newest first. Mount it once; each DirectoryAgent's ThreadsURL is
+// where its Handler is mounted, and Resumable says its Endpoint is a
+// Runs.Handler:
+//
+//	home, _ := aguistore.Directory(aguistore.DirectoryAgent{ID: "support",
+//		Endpoint: "/agent/", ThreadsURL: "/threads/", Resumable: true,
+//		Store: store, UserID: userID})
+//	mux.Handle("/home/", home)
+//
 // ADKMemory is ADK's long-term memory in a third table, for aguiadk's
 // WithMemory: load_memory and preload_memory then recall a user's earlier
 // threads, from the same database. Open the stores with WithMemory naming it,

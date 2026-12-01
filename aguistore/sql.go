@@ -12,9 +12,10 @@ import (
 	"github.com/Artui/go-services/aguix"
 )
 
-// SQL is a RunStore over two database/sql tables, aguistore_threads for the
-// messages and aguistore_runs for the run status, which OpenSQL creates when
-// they are missing; a database aguistore v0.1.0 made gains the second.
+// SQL is a RunStore and a RunLog over database/sql tables: aguistore_threads
+// for the messages, aguistore_runs for the run status, and aguistore_logs and
+// aguistore_log_events for each thread's run log. OpenSQL creates any that is
+// missing, so a database an earlier aguistore made gains the newer ones.
 //
 // It speaks SQLite unless WithDialect names Postgres or MySQL. A save is one
 // statement, so concurrent runs on a thread each land whole, the later one
@@ -48,6 +49,20 @@ func schemas(d Dialect) []string {
 	interrupts ` + text + ` NOT NULL,
 	last_read_at BIGINT,
 	PRIMARY KEY (user_id, thread_id)
+)`, `CREATE TABLE IF NOT EXISTS aguistore_logs (
+	user_id ` + key + ` NOT NULL,
+	thread_id ` + key + ` NOT NULL,
+	run_id ` + key + ` NOT NULL,
+	status ` + text + ` NOT NULL,
+	reason ` + text + ` NOT NULL,
+	last_seq BIGINT NOT NULL,
+	PRIMARY KEY (user_id, thread_id)
+)`, `CREATE TABLE IF NOT EXISTS aguistore_log_events (
+	user_id ` + key + ` NOT NULL,
+	thread_id ` + key + ` NOT NULL,
+	seq BIGINT NOT NULL,
+	event ` + text + ` NOT NULL,
+	PRIMARY KEY (user_id, thread_id, seq)
 )`}
 }
 
@@ -101,7 +116,7 @@ func (s *SQL) SaveThread(ctx context.Context, userID, threadID string, messages 
 // ListThreads returns the user's threads, newest first.
 func (s *SQL) ListThreads(ctx context.Context, userID string, limit int) ([]Thread, error) {
 	rows, err := s.db.QueryContext(ctx, s.q(`SELECT t.thread_id, t.title, t.preview, t.updated_at,
-		COALESCE(r.status, ''), COALESCE(r.reason, ''), COALESCE(r.interrupts, ''), r.last_read_at
+		COALESCE(r.run_id, ''), COALESCE(r.status, ''), COALESCE(r.reason, ''), COALESCE(r.interrupts, ''), r.last_read_at
 		FROM aguistore_threads t LEFT JOIN aguistore_runs r ON r.user_id = t.user_id AND r.thread_id = t.thread_id
 		WHERE t.user_id = ? ORDER BY t.updated_at DESC, t.thread_id LIMIT ?`), userID, max(limit, 0))
 	if err != nil {
@@ -116,7 +131,7 @@ func (s *SQL) ListThreads(ctx context.Context, userID string, limit int) ([]Thre
 			interrupts string
 			read       sql.NullInt64
 		)
-		if err := rows.Scan(&t.ID, &t.Title, &t.Preview, &at, &t.Status, &t.Reason, &interrupts, &read); err != nil {
+		if err := rows.Scan(&t.ID, &t.Title, &t.Preview, &at, &t.RunID, &t.Status, &t.Reason, &interrupts, &read); err != nil {
 			return nil, fmt.Errorf("aguistore: listing threads: %w", err)
 		}
 		t.UpdatedAt = time.UnixMicro(at).UTC()
@@ -132,6 +147,20 @@ func (s *SQL) ListThreads(ctx context.Context, userID string, limit int) ([]Thre
 		return nil, fmt.Errorf("aguistore: listing threads: %w", err)
 	}
 	return out, nil
+}
+
+// runRow reads the thread's run row.
+func (s *SQL) runRow(ctx context.Context, userID, threadID string) (string, string, []byte, bool, error) {
+	var runID, status, interrupts string
+	err := s.db.QueryRowContext(ctx, s.q(`SELECT run_id, status, interrupts FROM aguistore_runs
+		WHERE user_id = ? AND thread_id = ?`), userID, threadID).Scan(&runID, &status, &interrupts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil, false, nil
+	}
+	if err != nil {
+		return "", "", nil, false, fmt.Errorf("aguistore: reading the run: %w", err)
+	}
+	return runID, status, []byte(interrupts), true, nil
 }
 
 // RenameThread sets the thread's title. An update that touched no row is
@@ -165,13 +194,13 @@ func (s *SQL) exists(ctx context.Context, userID, threadID, doing string) error 
 	return nil
 }
 
-// DeleteThread removes the thread and its run status, after its memory when
-// WithMemory names one.
+// DeleteThread removes the thread, its run status and its run log, after its
+// memory when WithMemory names one.
 func (s *SQL) DeleteThread(ctx context.Context, userID, threadID string) error {
 	if err := s.cfg.forget(ctx, userID, threadID); err != nil {
 		return err
 	}
-	for _, table := range []string{"aguistore_threads", "aguistore_runs"} {
+	for _, table := range []string{"aguistore_threads", "aguistore_runs", "aguistore_logs", "aguistore_log_events"} {
 		if _, err := s.db.ExecContext(ctx,
 			s.q(`DELETE FROM `+table+` WHERE user_id = ? AND thread_id = ?`), userID, threadID); err != nil {
 			return fmt.Errorf("aguistore: deleting the thread: %w", err)

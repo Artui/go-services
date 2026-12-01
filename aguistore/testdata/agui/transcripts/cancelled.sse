@@ -1,0 +1,38 @@
+data: {"type":"RUN_STARTED","threadId":"th1","runId":"r1","input":{"context":[],"messages":[{"id":"u1","role":"user","content":"hello"}],"runId":"r1","threadId":"th1","tools":[]}}
+
+data: {"messages":[{"content":"hello","id":"u1","role":"user"},{"content":"Half","id":"m1","role":"assistant"}],"type":"MESSAGES_SNAPSHOT"}
+
+data: {"type":"TEXT_MESSAGE_START","messageId":"m1","role":"assistant"}
+
+id: 4
+data: {"type":"TOOL_CALL_START","toolCallId":"c1","toolCallName":"lookup","parentMessageId":"m1"}
+
+id: 5
+data: {"type":"TOOL_CALL_ARGS","delta":"{\"q\"","toolCallId":"c1"}
+
+id: 6
+data: {"type":"SUBAGENT_STARTED","name":"helper","subagentRunId":"sa1","parentToolCallId":"c1"}
+
+id: 7
+data: {"type":"REASONING_START","messageId":"rs1","subagentRunId":"sa1"}
+
+id: 8
+data: {"type":"REASONING_MESSAGE_START","messageId":"rm1","role":"reasoning","subagentRunId":"sa1"}
+
+id: 9
+data: {"type":"REASONING_MESSAGE_END","messageId":"rm1","subagentRunId":"sa1"}
+
+id: 10
+data: {"type":"REASONING_END","messageId":"rs1","subagentRunId":"sa1"}
+
+id: 11
+data: {"type":"SUBAGENT_ERROR","message":"the sub-agent was still running when the run ended","code":"unfinished","subagentRunId":"sa1"}
+
+id: 12
+data: {"type":"TOOL_CALL_END","toolCallId":"c1"}
+
+id: 13
+data: {"type":"TEXT_MESSAGE_END","messageId":"m1"}
+
+id: 14
+data: {"type":"RUN_FINISHED","threadId":"th1","runId":"r1","outcome":{"type":"cancelled"}}

@@ -20,6 +20,7 @@ type Memory struct {
 	mu      sync.Mutex
 	threads map[string]map[string]*memoryThread
 	runs    map[string]map[string]*memoryRun
+	logs    map[string]map[string]*memoryLog
 }
 
 // memoryRun is a thread's run status, kept apart from its messages as SQL keeps
@@ -39,6 +40,7 @@ type memoryThread struct {
 func NewMemory(opts ...Option) *Memory {
 	return &Memory{
 		cfg: configure(opts), threads: map[string]map[string]*memoryThread{}, runs: map[string]map[string]*memoryRun{},
+		logs: map[string]map[string]*memoryLog{},
 	}
 }
 
@@ -85,7 +87,7 @@ func (s *Memory) ListThreads(_ context.Context, userID string, limit int) ([]Thr
 	for id, t := range s.threads[userID] {
 		row := t.Thread
 		if run := s.runs[userID][id]; run != nil {
-			row.Status, row.Reason, row.LastReadAt = run.status, run.reason, run.lastRead
+			row.RunID, row.Status, row.Reason, row.LastReadAt = run.runID, run.status, run.reason, run.lastRead
 			row.Interrupts = slices.Clone(run.interrupts)
 		}
 		out = append(out, row)
@@ -106,7 +108,8 @@ func (s *Memory) RenameThread(_ context.Context, userID, threadID, title string)
 	return nil
 }
 
-// DeleteThread removes the thread, after its memory when WithMemory names one.
+// DeleteThread removes the thread, its run status and its run log, after its
+// memory when WithMemory names one.
 func (s *Memory) DeleteThread(ctx context.Context, userID, threadID string) error {
 	if err := s.cfg.forget(ctx, userID, threadID); err != nil {
 		return err
@@ -115,6 +118,7 @@ func (s *Memory) DeleteThread(ctx context.Context, userID, threadID string) erro
 	defer s.mu.Unlock()
 	delete(s.threads[userID], threadID)
 	delete(s.runs[userID], threadID)
+	delete(s.logs[userID], threadID)
 	return nil
 }
 
@@ -161,6 +165,17 @@ func (s *Memory) MarkRead(_ context.Context, userID, threadID string) error {
 	}
 	s.run(userID, threadID).lastRead = s.cfg.now()
 	return nil
+}
+
+// runRow reads the thread's run row.
+func (s *Memory) runRow(_ context.Context, userID, threadID string) (string, string, []byte, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	run, ok := s.runs[userID][threadID]
+	if !ok {
+		return "", "", nil, false, nil
+	}
+	return run.runID, run.status, slices.Clone(run.interrupts), true, nil
 }
 
 // run returns the thread's run row, creating an idle one; s.mu is held.

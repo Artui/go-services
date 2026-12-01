@@ -667,6 +667,92 @@ kernel v0.7.2, aguix v0.7.0, adkx v0.2.0.
   call could take a failed delegation's redaction, sending the sub-agent's
   error text to the client.
 
+`aguistore/v0.4.0` logs each run and replays it from any point, claims a
+run's thread, detaches and resumes a run, and serves several agents'
+directory and shared inbox. Its floors: kernel v0.7.2, aguix v0.7.1.
+
+- **`aguistore` logs each run and replays it from any point.** `RunLog` is a
+  third store interface, met by `Memory` and by `SQL` (two new tables,
+  `aguistore_logs` and `aguistore_log_events`, created by `OpenSQL` and deleted
+  with the thread). `aguistore.NewRuns` logs every frame aguix streams, through
+  `Runs.Options()` on `aguix.Handler`, and `Runs.Agent` wraps the agent so a run
+  can be cancelled; `aguistore.WithRuns` hands both to `Handler`. Its floor on
+  `aguix` rises to v0.7.1, the release with `WithObserver` and `WithOnFinish`.
+  - **`GET <id>/events/?after=<seq>`** answers SSE that opens with the run's
+    RUN_STARTED (its new turn as `input`), a MESSAGES_SNAPSHOT of the thread
+    and of what the run had said by `after`, and the opener of each item still
+    open there (a tool call's with its arguments so far), then the rest of the
+    log with `id: <seq>` and the live tail until the run ends. Without SSE it
+    answers one JSON page, `{thread_id, run_id, status, events: [{seq, event}],
+    after, done}`, 100 events by default and 500 at most, with an ETag. The
+    client's `verifyEvents` accepts a replay from any `after`, and its applier
+    files the messages the live run filed.
+  - **A run that ends with no terminal frame**, its client gone or its agent
+    panicked, is logged as failed, and its replay ends on a RUN_ERROR coded
+    `interrupted`.
+  - **`POST <id>/cancel/`** answers 202 for a run this process serves and 404
+    otherwise. The run closes what it left open and finishes cancelled, as a
+    run past `aguix.WithRunTimeout` does.
+  - What it does not do: each frame is one store write, deltas unmerged; a run
+    is followed without polling, and cancelled, only by the process serving
+    it; a process that dies mid-run leaves its log running, so a follower ends
+    when its watch duration does.
+- **`Runs.Handler` serves the agent and claims each run's thread.** It is
+  `aguix.Handler` over `Runs.Agent` with `Runs.Options()`, behind a gate that
+  reads the run input before the stream opens:
+  - **A start on a thread another run of the user's holds answers 409**
+    `{"error", "thread_id", "run_id"}`, naming that run, which the web
+    component reattaches to.
+  - **A detached run outlives its request.** With `aguistore.WithDetach(d)`, a
+    run whose `forwardedProps` carries `"detach": true` runs on a context its
+    client's leaving does not cancel, bounded by `d`. Its response streams the
+    run while the client stays, its log replays it after, and `POST
+    <id>/cancel/` still stops it. A detached run whose agent panics is
+    recovered, reported to `WithLogErrors`, and replays as `interrupted`.
+    Without `WithDetach` such a run ends with its client, as before.
+  - **`POST resume/<run_id>/` answers a parked run**, the route the web
+    component's inbox posts to. It answers 404 unless the thread is parked on
+    `run_id`, and 400 naming in `unanswered` each interrupt the resume leaves
+    out. Where the store's run status names a run, that decides, since the
+    inbox advertises it: a resume cut off before it ran a call parks the old
+    interrupts again under its own run id, while its log records it failed.
+    Otherwise the thread's log decides. A resume that passes starts the run,
+    and that run's RUN_STARTED, live and logged, carries `parentRunId:
+    <run_id>`.
+  - `aguistore.WithMaxBodyBytes` caps the input the gate reads, and is handed
+    on to aguix.
+  - What it does not do: the claim is held by the process serving the run, so a
+    start served by another process is not refused; an anonymous run is
+    neither claimed nor detached, and a resume refuses one with 401.
+- **`aguistore.Directory` serves several agents' directory and shared inbox**,
+  the routes the web component's `<ag-ui-agents>` reads, as django-ag-ui's
+  `AgentsDirectory` does. Each `DirectoryAgent` names its identity, its
+  endpoint, the URL of each route the host serves for it (null when empty),
+  its `Store` and the `UserID` that admits a caller.
+  - **`GET agents/`** lists `{"agents": [{id, name, description, endpoint,
+    tools_url, threads_url, runs_url, skills_url, skill_editor_url,
+    routines_url, attachments_url, transcribe_url, capabilities}]}`.
+    `Capabilities` mirrors AG-UI's `AgentCapabilities` under its camelCase
+    keys: a key left nil is absent, never false, and a declared false is
+    sent.
+  - **`GET inbox/`** lists each agent's thread rows as its `Handler` lists
+    them, plus `agent_id`, newest first with ties in agent order. `?limit`
+    caps each agent's share, never past its `ListLimit`. With `Accept:
+    text/event-stream` it is a watch, as the threads list is.
+  - Both answer with an ETag and 304. An agent whose `UserID` refuses the
+    caller is left out of both; when every agent refuses, the answer is 401,
+    or 403 when every refusal wraps `services.ErrPermission`.
+- **A waiting thread row carries `run_id`**, the run `POST resume/<run_id>/`
+  answers: on the threads list when `Handler` is given `WithRuns`, and in the
+  inbox for an agent marked `Resumable`. `Thread.RunID` is the run the store's
+  run status names, read from the existing `aguistore_runs.run_id` column, so
+  the schema does not change.
+- **`scripts/agui-wire/verify-transcripts.mjs` reads `aguistore`'s recorded
+  replays too**, and checks each against the live run it replays. It also
+  parses the capabilities `GET agents/` answers through `@ag-ui/core`'s
+  `AgentCapabilitiesSchema`, and fails on a type it rejects or a key it does
+  not name.
+
 ## [Unreleased]
 
 ## [0.7.2] - 2026-12-01
