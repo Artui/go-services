@@ -753,9 +753,8 @@ directory and shared inbox. Its floors: kernel v0.7.2, aguix v0.7.1.
   `AgentCapabilitiesSchema`, and fails on a type it rejects or a key it does
   not name.
 
-## [Unreleased]
-
-### Added
+`aguistore/v0.5.0` keeps the files a user uploads and serves the web
+component's upload route. Its floors: kernel v0.7.2, aguix v0.7.1, unchanged.
 
 - **`aguistore` keeps uploaded files and serves the web component's upload
   route.** `AttachmentStore` (`PutAttachment`, `ReadAttachment`, scoped by user)
@@ -770,6 +769,14 @@ directory and shared inbox. Its floors: kernel v0.7.2, aguix v0.7.1.
   WebP by default) is 415; a form with no file is 400; each answers
   `{"error": ...}`, which the component shows on the chip. There is no download
   route, so the ref carries no `url`.
+- **`Directory` declares a route only where the host serves it**: a test now
+  pins `skills_url` and `attachments_url` set beside an agent whose are null.
+
+`aguiadk/v0.11.0` gives the model a message's files and lists and resolves
+skills from ADK's skilltoolset sources. Its floors: kernel v0.7.2, aguix
+v0.7.0, adkx v0.2.0, unchanged. Neither it nor `aguistore/v0.5.0` imports the
+other, so neither floor rises.
+
 - **`aguiadk.WithAttachments` gives the model the files a message carries.**
   The web component puts each upload's ref on the user message, in `metadata`
   under `attachments`; every run reads each ref of each user turn through an
@@ -779,6 +786,29 @@ directory and shared inbox. Its floors: kernel v0.7.2, aguix v0.7.1.
   line naming the file, so a thread outlives its files; a reader's error fails
   the run. Neither module imports the other: `example/` holds the two
   signatures together.
+- **`aguiadk.WithSkills` and `aguiadk.SkillCatalog` take ADK skill sources**,
+  `skill.Source` from `tool/skilltoolset/skill` (a directory of `SKILL.md`
+  files through `skill.NewFileSystemSource`, for one), after the map, as a
+  variadic, so an existing call compiles unchanged. The catalog lists a
+  source's skill by its frontmatter name, titled by it and described by its
+  description, and reads the sources on every request, so a skill added to one
+  appears without a restart; a source that fails to list answers 500. A run
+  whose latest user message opens with `/name` reads that skill's `SKILL.md`
+  instructions when it starts. A name in the map shadows a source's, and an
+  earlier source a later one. A name the skills specification refuses is never
+  asked of a source, so typed text never reaches one as a path; a source that
+  fails to read a skill it has, a `SKILL.md` whose name differs from its
+  directory included, fails the run.
+- **`Skill.SendImmediately`'s doc says what the web component does with it**:
+  nothing, from 0.18.0. A catalog skill carries no prompt, and the component
+  sends a prompt-less pick as `/name` at once, so the field no longer pre-fills
+  the composer when false. It is still listed as `sendImmediately`.
+- **The example's agentdemo serves `/attachments/` and `/skills/`**, from an
+  embedded `skills/` directory read through `skill.NewFileSystemSource`, and
+  pins the web component at 0.18.0. Its tests upload a file the model then
+  sees, list the skill without its instructions, and pick it.
+
+## [Unreleased]
 
 ## [0.7.2] - 2026-12-01
 

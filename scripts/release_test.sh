@@ -291,6 +291,25 @@ check "detect: a new heading and a new Adapters token, kernel first" \
 expect "detect: nothing from [Unreleased]" 0 '' bash -c "! \"$detect\" $before HEAD | grep -q httpx"
 expect "detect: a token already present is not new" 0 '' bash -c "! \"$detect\" $before HEAD | grep -q 'aguix v0.4.0'"
 
+# check-changelog: an adapter release empties [Unreleased] into a new Adapters
+# token, which accounts for the entries as a new version heading does.
+changelog=$here/check-changelog
+fixture
+sed -i.bak '/^- The `aguix\/v0.6.0` paragraph/d' CHANGELOG.md
+rm CHANGELOG.md.bak
+expect "changelog: emptying [Unreleased] with no release is refused" 1 'had entries and now has none' \
+  "$changelog" CHANGELOG.md
+sed -i.bak 's/^`aguix\/v0.5.0` does a new thing./`aguix\/v0.5.0` does a new thing.\n\n`aguix\/v0.6.0` does the thing that was to come./' CHANGELOG.md
+rm CHANGELOG.md.bak
+expect "changelog: emptying [Unreleased] into a new Adapters token is a release" 0 '' \
+  "$changelog" CHANGELOG.md
+fixture
+sed -i.bak '/^- The `aguix\/v0.6.0` paragraph/d' CHANGELOG.md
+sed -i.bak 's/^`aguix\/v0.4.0` did the earlier thing./`aguix\/v0.4.0` did the earlier thing, again in `aguix\/v0.5.0`./' CHANGELOG.md
+rm CHANGELOG.md.bak
+expect "changelog: a token the Adapters section already named is no release" 1 'had entries and now has none' \
+  "$changelog" CHANGELOG.md
+
 echo
 if [ "$failures" -ne 0 ]; then
   echo "$failures release fixture(s) failed"

@@ -105,6 +105,22 @@ func TestTheDirectoryListsEachAgentWithItsRoutesAndCapabilities(t *testing.T) {
 	}
 }
 
+func TestTheEntryDeclaresTheSkillsAndAttachmentsRoutesTheHostServes(t *testing.T) {
+	h := twoAgents(t, func(a *DirectoryAgent) {
+		a.SkillsURL, a.AttachmentsURL = "/support/skills/", "/support/attachments/"
+	})
+	body := dirGet(t, h, "/agents", "alice").Body.String()
+	for _, want := range []string{
+		`"skills_url":"/support/skills/","skill_editor_url":null`,
+		`"attachments_url":"/support/attachments/","transcribe_url":null`,
+		`"endpoint":"/billing/agent","tools_url":null,"threads_url":null,"runs_url":null,"skills_url":null`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s in\n%s", want, body)
+		}
+	}
+}
+
 func TestEveryCapabilityKeyIsCamelCaseAndAFalseIsKept(t *testing.T) {
 	declared := Capabilities{
 		Identity:  &IdentityCapabilities{Name: "n", Type: "t", Description: "d", Version: "1", Provider: "p", DocumentationURL: "u", Metadata: map[string]any{"k": 1}},

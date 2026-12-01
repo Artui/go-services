@@ -20,8 +20,10 @@ package main
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -37,6 +39,7 @@ import (
 	"google.golang.org/adk/v2/model"
 	"google.golang.org/adk/v2/model/anthropicmodel"
 	"google.golang.org/adk/v2/tool"
+	"google.golang.org/adk/v2/tool/skilltoolset/skill"
 )
 
 const modelName = "claude-sonnet-5-5"
@@ -77,11 +80,20 @@ func principal(ctx agent.Context) (any, error) {
 	return strconv.ParseInt(ctx.UserID(), 10, 64)
 }
 
+// skillFiles holds one directory per skill, each named as its SKILL.md's
+// frontmatter name, which is the layout ADK's file system source reads.
+//
+//go:embed skills
+var skillFiles embed.FS
+
 // newServer serves llm over AG-UI at /agent with the registry's specs as its
-// tools, the member's uploads at /attachments/, and the page at /.
+// tools, the member's uploads at /attachments/, the skills catalog at
+// /skills/, and the page at /.
 //
 // Uploads are kept in memory, so a restart forgets them; the bridge reads them
-// back, so the model sees each file the member attached as inline data.
+// back, so the model sees each file the member attached as inline data. The
+// bridge and the catalog take the same skill source, so the palette lists what
+// a /name resolves to.
 func newServer(llm model.LLM, db *sql.DB) (http.Handler, error) {
 	specs, err := adkx.Toolset(example.Registry(db), principal)
 	if err != nil {
@@ -99,8 +111,14 @@ func newServer(llm model.LLM, db *sql.DB) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("agent: %w", err)
 	}
+	dir, err := fs.Sub(skillFiles, "skills")
+	if err != nil {
+		return nil, fmt.Errorf("skills: %w", err)
+	}
+	skills := skill.NewFileSystemSource(dir)
 	files := aguistore.NewMemory()
-	bridge, err := aguiadk.New(root, aguiadk.WithUserID(userID), aguiadk.WithAttachments(files))
+	bridge, err := aguiadk.New(root, aguiadk.WithUserID(userID), aguiadk.WithAttachments(files),
+		aguiadk.WithSkills(nil, skills))
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +130,7 @@ func newServer(llm model.LLM, db *sql.DB) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.Handle("POST /agent", handler)
 	mux.Handle("/attachments/", http.StripPrefix("/attachments", aguistore.Attachments(files, userID)))
+	mux.Handle("GET /skills/", aguiadk.SkillCatalog(nil, skills))
 	mux.HandleFunc("GET /{$}", page)
 	return withMember(mux), nil
 }

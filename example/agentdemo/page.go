@@ -48,12 +48,15 @@ const html = `<!doctype html>
     <li><code>my loans</code> answers with a status, a due date and a fine in
         cents -- the same bytes every other transport serves, which is what the
         module's payload tests are about.</li>
+    <li><code>/overdue-loans</code>, from the palette, runs a skill whose
+        instructions stay on the server.</li>
   </ul>
 </main>
 
 <ag-ui-chat
   endpoint="/agent"
   data-attachments-url="/attachments/"
+  data-skills-url="/skills/"
   title-text="Librarian"
   placement="bottom-right"></ag-ui-chat>
 

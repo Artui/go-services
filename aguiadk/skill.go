@@ -27,7 +27,9 @@ type Skill struct {
 	Description string
 	// Body is what the agent is told to do when the user picks the skill.
 	Body string
-	// SendImmediately sends the pick at once instead of pre-filling the composer.
+	// SendImmediately is listed as sendImmediately, which the web component
+	// (0.18.0 and later) ignores here: a catalog skill carries no prompt, and
+	// the component sends a prompt-less pick as /name at once whatever it says.
 	SendImmediately bool
 	// Chip also shows the skill as a chip above the composer.
 	Chip bool
