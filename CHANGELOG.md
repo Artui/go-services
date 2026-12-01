@@ -667,9 +667,9 @@ kernel v0.7.2, aguix v0.7.0, adkx v0.2.0.
   call could take a failed delegation's redaction, sending the sub-agent's
   error text to the client.
 
-## [Unreleased]
-
-### Added
+`aguistore/v0.4.0` logs each run and replays it from any point, claims a
+run's thread, detaches and resumes a run, and serves several agents'
+directory and shared inbox. Its floors: kernel v0.7.2, aguix v0.7.1.
 
 - **`aguistore` logs each run and replays it from any point.** `RunLog` is a
   third store interface, met by `Memory` and by `SQL` (two new tables,
@@ -752,6 +752,8 @@ kernel v0.7.2, aguix v0.7.0, adkx v0.2.0.
   parses the capabilities `GET agents/` answers through `@ag-ui/core`'s
   `AgentCapabilitiesSchema`, and fails on a type it rejects or a key it does
   not name.
+
+## [Unreleased]
 
 ## [0.7.2] - 2026-12-01
 
