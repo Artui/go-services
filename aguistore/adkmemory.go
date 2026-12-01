@@ -32,15 +32,48 @@ import (
 // and an event scores one for each query word among its own words (a word
 // that mixes Latin with another script also counting each run of one script),
 // or anywhere in its text for a query word with non-ASCII letters. Thought
-// parts are left out, and the ten best come back, highest first and oldest
-// first among equals. It speaks the dialect
-// WithDialect names, SQLite by default, and reads no other option.
+// parts are left out, and the ten best come back, highest first. Among equals
+// the earlier event time comes first, then the lower session id byte for byte,
+// then the session's own order. ADK's in-memory service orders equals by when
+// each session was first added instead, so the two agree only where that
+// matches. The events aguiadk replays from the client carry no time, so a
+// thread the bridge rebuilt ranks its equals by thread id, not by age.
+//
+// A search reads and decodes every event the user has under the app, through
+// the primary key's prefix, and preload_memory searches on every model turn,
+// so its cost grows with the user's stored conversations. Deleting a thread
+// that a store made with WithMemory names deletes its rows here too.
+//
+// It speaks the dialect WithDialect names, SQLite by default, and reads no
+// other option.
 type ADKMemory struct {
 	db *sql.DB
 	d  Dialect
 }
 
 var _ memory.Service = (*ADKMemory)(nil)
+
+// WithMemory makes a store's DeleteThread also delete the thread's memory from
+// m, as the session aguiadk filed under appName (aguiadk.AppName), so
+// load_memory no longer recalls a deleted conversation. The memory goes
+// first: if that fails, the thread stays and the delete can be retried. A nil
+// m forgets nothing. ADK's in-memory service has no delete, so a thread it
+// remembers outlives its deletion.
+func WithMemory(m *ADKMemory, appName string) Option {
+	return func(c *config) { c.memory, c.memoryApp = m, appName }
+}
+
+// forget deletes the thread's memory, if the store was given one.
+func (c config) forget(ctx context.Context, userID, threadID string) error {
+	if c.memory == nil {
+		return nil
+	}
+	if _, err := c.memory.db.ExecContext(ctx, c.memory.d.rebind(`DELETE FROM aguistore_memory
+		WHERE app_name = ? AND user_id = ? AND session_id = ?`), c.memoryApp, userID, threadID); err != nil {
+		return fmt.Errorf("aguistore: forgetting the thread's memory: %w", err)
+	}
+	return nil
+}
 
 // maxMemories is how many entries a search returns, ADK's in-memory cap.
 const maxMemories = 10

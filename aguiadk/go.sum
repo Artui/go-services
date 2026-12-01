@@ -6,8 +6,8 @@ cloud.google.com/go/auth/oauth2adapt v0.3.0 h1:FY8oSZpCYoUNv6QxVODuMjQz4IlSOVeiQ
 cloud.google.com/go/auth/oauth2adapt v0.3.0/go.mod h1:7+2uCm7++XFO+/lN06c2HXpDXb/NMNn2/UwyBPbTnkk=
 cloud.google.com/go/compute/metadata v0.10.0 h1:pyKMUQSwchgkIBBJGdILqQbs/BNJXqwSA7Ej6LAvvtY=
 cloud.google.com/go/compute/metadata v0.10.0/go.mod h1:rGFHRrIif570kSibjFTMbt6/4/tzgJWFGI/HVol4GIk=
-github.com/Artui/go-services v0.7.1 h1:tBBbYuZPJuu7ATQrmX12YXoNDxf9LFsje0yzXkBeRpA=
-github.com/Artui/go-services v0.7.1/go.mod h1:AzUZbK8feAV4JvWIlBhVf46nl/4U6ZnakP61K3P9vEA=
+github.com/Artui/go-services v0.7.2 h1:VQet2wV/G/X8u9Mhnq4wzZYpIblg6bYH6evu9+JBP+I=
+github.com/Artui/go-services v0.7.2/go.mod h1:AzUZbK8feAV4JvWIlBhVf46nl/4U6ZnakP61K3P9vEA=
 github.com/Artui/go-services/adkx v0.2.0 h1:85jNH/AvAogiwWZ1KEG8P9mXy6Np4jdoYsabCdgofrc=
 github.com/Artui/go-services/adkx v0.2.0/go.mod h1:TB+zI3lF5DMUcEQeWNM942/EKRqs60wiN5R9HIZOrSk=
 github.com/Artui/go-services/aguix v0.7.0 h1:xoyG1kkP2tObSLjBsAYRKMbrmx9VMkjKgr3tu2HipYY=

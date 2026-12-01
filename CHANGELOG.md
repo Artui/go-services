@@ -611,6 +611,62 @@ adkx v0.2.0.
 - **`aguiadk` has compiled Examples for `WithThreadStore`, `WithSkills` with
   `SkillCatalog`, `WithRunContext` and `AllowClientTools`.**
 
+Every module moved again on 2026-12-01 for kernel `v0.7.2`, which ships the
+`SchemaFor` zero-value hint. `adkx/v0.2.2`, `aguix/v0.7.1`, `ginx/v0.2.4`,
+`httpx/v0.2.4` and `mcpx/v0.1.6` change nothing but their kernel floor; they are
+tagged anyway, because Go takes the maximum kernel across a build and a module
+left behind is the one combination nobody runs. `conformance` and `example`
+follow and are never tagged.
+
+`aguistore/v0.3.0` deletes a thread's memory with the thread, and makes its two
+stores agree after a lost claim. Its floors: kernel v0.7.2, aguix v0.6.0.
+
+- **A store made with `aguistore.WithMemory(mem, aguiadk.AppName)` deletes a
+  thread's memory with the thread**, so `load_memory` no longer recalls a
+  deleted conversation. Both `Memory` and `SQL` delete the thread's
+  `aguistore_memory` rows (by app, user and thread) before the thread itself:
+  a delete whose memory cannot be removed is an error and leaves the thread, so
+  it can be retried. Without the option nothing changes. ADK's in-memory
+  service has no delete, so what it holds outlives the thread.
+- **The `Memory` store no longer records a status for a thread whose resume
+  lost its claim before any run**, as `SQL` never did: the list shows no status
+  rather than `idle`.
+- **`ADKMemory`'s doc states how equals are ordered and what a search costs.**
+  Equals come back by event time, then thread id, then position, which for the
+  timeless events aguiadk replays is thread id order, not age; ADK's in-memory
+  service orders them by when each thread was first added. A search reads and
+  decodes every event the user has, and `preload_memory` searches every turn.
+  The parity test now compares the entries and their order with ADK's, not only
+  their count.
+- **`aguistore.WithWatch` with a poll interval of zero or less no longer panics
+  the first threads watch.** It keeps the default 2s, a duration of zero or
+  less keeps the default 5 minutes rather than ending each watch at once, and a
+  heartbeat of zero or less sends none.
+- **`aguistore`'s dialects name only the servers CI runs: PostgreSQL 17 and
+  MySQL 8.4.** `Postgres` and `MySQL` claimed 13 and 8.0.19 and later, which
+  nothing tested; `SQLite`'s doc names the tested driver instead of a minimum
+  version.
+- **Compiled Examples** for `OpenADKMemory` with `WithMemory`, `WithDialect`,
+  `WithWatch` and `RunStore`.
+
+`aguiadk/v0.10.0` exports `AppName` and pins its memory edges. Its floors:
+kernel v0.7.2, aguix v0.7.0, adkx v0.2.0.
+
+- **`aguiadk.AppName` is exported**: the ADK app every run's session is under,
+  and so the app a memory service files each thread under. Pass it to
+  `aguistore.WithMemory`. Changing it would orphan every stored memory.
+- **`WithMemory` refuses a nil pointer passed as the service**, as it refused a
+  nil interface, instead of panicking on the first run that finishes.
+- **`WithMemory`'s doc names what it does not do**: the agent recalls nothing
+  without `loadmemorytool` or `preloadmemorytool`; under `Anonymous` every
+  caller shares one memory; the thread is saved before it is added, and the add
+  outlives a client that leaves after the save. Tests pin each of these, and
+  `WithMemory` has a compiled Example.
+- **Two calls of one step sharing a call id keep their own results.** Failed
+  delegations to two agents could swap their redacted texts, and a plain failed
+  call could take a failed delegation's redaction, sending the sub-agent's
+  error text to the client.
+
 ## [Unreleased]
 
 ## [0.7.2] - 2026-12-01

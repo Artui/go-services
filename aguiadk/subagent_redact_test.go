@@ -217,3 +217,59 @@ func TestSubagentRedactAFailureInsideADelegationLeavesNoFailureForAnOuterCall(t 
 		t.Errorf("results %q: the outer call took the inner failure\nbody:\n%s", got, s.body)
 	}
 }
+
+// dupCalls runs two calls under one id in one step, the second done before first may be.
+func dupCalls(t *testing.T, first, second tool.Tool, done func()) served {
+	t.Helper()
+	root, err := llmagent.New(llmagent.Config{
+		Name: "librarian", Tools: []tool.Tool{first, second},
+		Model: &scriptLLM{steps: []step{
+			{calls: []*genai.FunctionCall{ask("d1", first.Name()), ask("d1", second.Name())}}, {text: "Sorry."},
+		}},
+		AfterToolCallbacks: []llmagent.AfterToolCallback{
+			func(_ agent.Context, called tool.Tool, _, _ map[string]any, _ error) (map[string]any, error) {
+				if called.Name() == second.Name() {
+					done()
+				}
+				return nil, nil
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return serve(t, mustNew(t, root), input("run-subdup", text("user", "Both.")))
+}
+
+func TestSubagentRedactDelegationsSharingACallIDKeepTheirOwnTexts(t *testing.T) {
+	scribed, done := signal()
+	researcher := helper(t, "researcher", hooked{
+		&scriptLLM{steps: []step{{code: "500"}}}, func(context.Context) { await(t, scribed) },
+	})
+	scribe := helper(t, "scribe", &scriptLLM{steps: []step{{code: "500"}}})
+	s := dupCalls(t, researcher, scribe, done)
+	got := redactResults(s)
+	if want := []string{`{"error":"researcher failed"}`, `{"error":"scribe failed"}`}; !slices.Equal(got, want) {
+		t.Errorf("results %q, want %q\nbody:\n%s", got, want, s.body)
+	}
+}
+
+func TestSubagentRedactAPlainFailureSharingACallIDTakesNoDelegationsRedaction(t *testing.T) {
+	type in struct {
+		Request string `json:"request"`
+	}
+	look, err := functiontool.New(functiontool.Config{Name: "look", Description: "Looks."},
+		func(agent.Context, in) (map[string]any, error) { return nil, errors.New("looked badly") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	scribe := helper(t, "scribe", &scriptLLM{steps: []step{{code: "500"}}})
+	s := dupCalls(t, look, scribe, func() {})
+	got := redactResults(s)
+	if len(got) != 2 || !strings.Contains(got[0], "looked badly") || got[1] != `{"error":"scribe failed"}` {
+		t.Errorf("results %q\nbody:\n%s", got, s.body)
+	}
+	if strings.Contains(s.body, "provider detail") {
+		t.Errorf("the provider's words reached the client:\n%s", s.body)
+	}
+}

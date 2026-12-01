@@ -131,7 +131,7 @@ func remember(t *testing.T, a aguix.Agent) *ended {
 func goldenState(t *testing.T, name string, in aguix.RunInput, e *ended) {
 	t.Helper()
 	got, err := e.svc.Get(context.Background(), &session.GetRequest{
-		AppName: appName, UserID: "anonymous", SessionID: in.ThreadID,
+		AppName: AppName, UserID: "anonymous", SessionID: in.ThreadID,
 	})
 	if err != nil {
 		t.Fatal(err)

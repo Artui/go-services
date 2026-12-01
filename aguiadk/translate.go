@@ -76,21 +76,22 @@ func (f failure) text() string {
 	return f.agent + " failed"
 }
 
-// takeFailure takes the oldest failure recorded for call, if one was.
-func (s *sink) takeFailure(call string) (failure, bool) {
+// takeFailure takes the oldest failure recorded for call to tool, if one was.
+func (s *sink) takeFailure(call, tool string) (failure, bool) {
 	if s == nil {
 		return failure{}, false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	queued := s.failures[call]
+	key := failureKey(call, tool)
+	queued := s.failures[key]
 	if len(queued) == 0 {
 		return failure{}, false
 	}
 	if len(queued) == 1 {
-		delete(s.failures, call)
+		delete(s.failures, key)
 	} else {
-		s.failures[call] = queued[1:]
+		s.failures[key] = queued[1:]
 	}
 	return queued[0], true
 }
@@ -271,7 +272,7 @@ func (t *translator) result(
 		outcome = aguix.OutcomeDenied
 	case failed(fr.Response):
 		outcome = aguix.OutcomeFailed
-		if f, ok := t.sink.takeFailure(fr.ID); ok {
+		if f, ok := t.sink.takeFailure(fr.ID, fr.Name); ok {
 			content, _ = json.Marshal(map[string]string{"error": f.text()})
 		}
 	}

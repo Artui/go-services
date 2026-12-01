@@ -21,13 +21,13 @@ type Dialect struct {
 }
 
 var (
-	// SQLite runs on SQLite 3.35 and later; the tests use modernc.org/sqlite.
+	// SQLite is tested with modernc.org/sqlite, at the version go.mod requires.
 	SQLite = Dialect{}
-	// Postgres runs on PostgreSQL 13 and later, keys collated "C"; CI tests it
-	// with github.com/jackc/pgx/v5/stdlib.
+	// Postgres keys are collated "C"; CI tests it on PostgreSQL 17 with
+	// github.com/jackc/pgx/v5/stdlib.
 	Postgres = Dialect{name: "postgres", key: `TEXT COLLATE "C"`, text: "TEXT", numbered: true}
-	// MySQL runs on MySQL 8.0.19 and later, keys VARCHAR(255) in utf8mb4_bin, so
-	// a user or thread id is at most 255 characters; CI tests it with
+	// MySQL keys are VARCHAR(255) in utf8mb4_bin, so a user or thread id is at
+	// most 255 characters; CI tests it on MySQL 8.4 with
 	// github.com/go-sql-driver/mysql.
 	MySQL = Dialect{
 		name: "mysql", key: "VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",

@@ -52,7 +52,7 @@ func WithListLimit(n int) HandlerOption {
 func Handler(store Store, userID func(context.Context) (string, error), opts ...HandlerOption) http.Handler {
 	h := &handler{
 		store: store, userID: userID, limit: 100,
-		poll: 2 * time.Second, heartbeat: 15 * time.Second, watchFor: 5 * time.Minute,
+		poll: defaultPoll, heartbeat: 15 * time.Second, watchFor: defaultWatchFor,
 	}
 	h.runs, _ = store.(RunStore)
 	for _, opt := range opts {
@@ -61,12 +61,26 @@ func Handler(store Store, userID func(context.Context) (string, error), opts ...
 	return h
 }
 
+const (
+	defaultPoll     = 2 * time.Second
+	defaultWatchFor = 5 * time.Minute
+)
+
 // WithWatch sets how often the threads watch reads the list, every 2s by
-// default; how long it stays quiet before a heartbeat comment, 15s (zero sends
-// none); and how long one watch lasts before it ends, 5 minutes, so a client
-// reconnects and is authenticated again. django-ag-ui's are the same.
+// default; how long it stays quiet before a heartbeat comment, 15s (zero or
+// less sends none); and how long one watch lasts before it ends, 5 minutes, so
+// a client reconnects and is authenticated again. django-ag-ui's are the same.
+// A poll or duration of zero or less keeps its default.
 func WithWatch(poll, heartbeat, duration time.Duration) HandlerOption {
-	return func(h *handler) { h.poll, h.heartbeat, h.watchFor = poll, heartbeat, duration }
+	return func(h *handler) {
+		h.poll, h.heartbeat, h.watchFor = defaultPoll, heartbeat, defaultWatchFor
+		if poll > 0 {
+			h.poll = poll
+		}
+		if duration > 0 {
+			h.watchFor = duration
+		}
+	}
 }
 
 type handler struct {

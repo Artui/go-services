@@ -6,8 +6,8 @@ cloud.google.com/go/compute/metadata v0.10.0 h1:pyKMUQSwchgkIBBJGdILqQbs/BNJXqwS
 cloud.google.com/go/compute/metadata v0.10.0/go.mod h1:rGFHRrIif570kSibjFTMbt6/4/tzgJWFGI/HVol4GIk=
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
-github.com/Artui/go-services v0.7.1 h1:tBBbYuZPJuu7ATQrmX12YXoNDxf9LFsje0yzXkBeRpA=
-github.com/Artui/go-services v0.7.1/go.mod h1:AzUZbK8feAV4JvWIlBhVf46nl/4U6ZnakP61K3P9vEA=
+github.com/Artui/go-services v0.7.2 h1:VQet2wV/G/X8u9Mhnq4wzZYpIblg6bYH6evu9+JBP+I=
+github.com/Artui/go-services v0.7.2/go.mod h1:AzUZbK8feAV4JvWIlBhVf46nl/4U6ZnakP61K3P9vEA=
 github.com/Artui/go-services/aguix v0.6.0 h1:s9RyNabd0B6rpAXgH1TGqWY/YvwidOf7+X/5MDeTo1c=
 github.com/Artui/go-services/aguix v0.6.0/go.mod h1:mHlTdUrg0RyWbvbpDWQwYmSV5FlXopHM6SZiY86zGKI=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=

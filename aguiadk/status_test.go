@@ -255,3 +255,75 @@ func TestAStoreThatKeepsNoStatusIsNotAskedTo(t *testing.T) {
 		t.Errorf("%s", s.body)
 	}
 }
+
+// A parked run whose RUN_FINISHED never reached a client that left is not left waiting.
+func TestEndRunParksOnlyARunThatSucceededOnInterrupts(t *testing.T) {
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	interrupts := []aguix.Interrupt{{ID: "int-c1"}}
+	lost := errors.New("write failed")
+	for _, tc := range []struct {
+		name       string
+		ctx        context.Context
+		interrupts []aguix.Interrupt
+		err        error
+		status     string
+		reason     string
+		parked     bool
+	}{
+		{"success on interrupts", context.Background(), interrupts, nil, "waiting", "", true},
+		{"success", context.Background(), nil, nil, "idle", "", false},
+		{"cancelled on interrupts", gone, interrupts, lost, "idle", "", false},
+		{"failed on interrupts", context.Background(), interrupts, lost, "failed", "error", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newRunMem()
+			err := (&bridge{runs: store}).endRun(tc.ctx, "alice", input("run-1"), tc.interrupts, tc.err, nil)
+			if !errors.Is(err, tc.err) || len(store.ends) != 1 {
+				t.Fatalf("%v, ends %+v", err, store.ends)
+			}
+			if got := store.ends[0]; got.status != tc.status || got.reason != tc.reason || (got.interrupts != nil) != tc.parked {
+				t.Errorf("ended %+v", got)
+			}
+		})
+	}
+}
+
+// The store has since parked on the first call only, so the second answer loses the claim.
+func TestAResumeWithOneAnswerNotWaitedOnIsRefused(t *testing.T) {
+	a := newArchive(t)
+	store := newRunMem()
+	llm := &scriptLLM{steps: []step{{calls: []*genai.FunctionCall{discardCall("c1", 7), discardCall("c2", 8)}}}}
+	approval := NewApproval(a.entries)
+	bridge := mustNew(t, librarian(t, llm, approval.Gate(a.ts)), WithApproval(approval), WithThreadStore(store))
+	serve(t, bridge, input("run-pause", text("user", "Discard book 7.")))
+	row := store.status["thread-1"]
+	var parked []aguix.Interrupt
+	if err := json.Unmarshal(row.interrupts, &parked); err != nil || len(parked) != 2 || parked[0].ID != "int-c1" {
+		t.Fatalf("parked %s %v", row.interrupts, err)
+	}
+	row.interrupts, _ = json.Marshal(parked[:1])
+	store.status["thread-1"] = row
+	in := approve("run-b")
+	in.Resume = append(in.Resume, aguix.ResumeEntry{InterruptID: "int-c2", Status: "resolved", Payload: json.RawMessage(`{"approved":true}`)})
+	s := serve(t, bridge, in)
+	if len(s.errs) != 1 || !errors.Is(s.errs[0], errResumeTaken) || len(a.ran()) != 0 {
+		t.Errorf("%v %v\n%s", s.errs, a.ran(), s.body)
+	}
+}
+
+func TestAResumeOfAnIdleThreadThatStillListsItsInterruptsIsRefused(t *testing.T) {
+	a := newArchive(t)
+	store := newRunMem()
+	llm := &scriptLLM{steps: []step{{calls: []*genai.FunctionCall{discardCall("c1", 7)}}}}
+	approval := NewApproval(a.entries)
+	bridge := mustNew(t, librarian(t, llm, approval.Gate(a.ts)), WithApproval(approval), WithThreadStore(store))
+	serve(t, bridge, input("run-pause", text("user", "Discard book 7.")))
+	row := store.status["thread-1"]
+	row.status = "idle"
+	store.status["thread-1"] = row
+	s := serve(t, bridge, approve("run-b"))
+	if len(s.errs) != 1 || !errors.Is(s.errs[0], errResumeTaken) || len(a.ran()) != 0 {
+		t.Errorf("%v %v\n%s", s.errs, a.ran(), s.body)
+	}
+}
