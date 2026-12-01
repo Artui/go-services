@@ -269,6 +269,35 @@ for (const [name, { paused, answer }] of Object.entries(approvals)) {
   writeFileSync(join(approvalInbound, `${name}.json`), `${body}\n`);
 }
 
+// Uploaded files, as @artooi/agents-web-components' AgUiClient.send puts
+// their refs on a user message: in metadata, under attachments, the one
+// place @ag-ui/client 1.0 keeps them. One earlier turn, one trailing.
+const attachments = {
+  messages: [
+    {
+      id: "u1",
+      role: "user",
+      content: "",
+      metadata: {
+        attachments: [{ id: "file-1", name: "chart.png", mime: "image/png", size: 12 }],
+      },
+    },
+    { id: "a1", role: "assistant", content: "A bar chart." },
+    {
+      id: "u2",
+      role: "user",
+      content: "Compare it with this.",
+      metadata: {
+        attachments: [
+          { id: "file-2", name: "report.pdf", mime: "application/pdf", size: 3 },
+          { id: "file-gone", name: "old.png", mime: "image/png", size: 1 },
+        ],
+      },
+    },
+  ],
+};
+writeFileSync(join(approvalInbound, "attachments.json"), `${await capture("attachments", attachments)}\n`);
+
 // A browser tool answered after the model thought: the page adds the tool's
 // result to the history the client keeps, and runs again.
 const fillField = {

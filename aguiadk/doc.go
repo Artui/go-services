@@ -33,6 +33,23 @@
 // trustworthy as the client, and a client that changes it gets a new key. This
 // guards against a repeated request, not against a hostile client.
 //
+// # Skills and attachments
+//
+// WithSkills gives the agent skills the user picks as /name from the web
+// component's palette: skills declared in Go, and the skills of ADK's
+// skilltoolset sources, such as skill.NewFileSystemSource over a directory of
+// SKILL.md files. SkillCatalog serves the same skills and sources to the
+// component's data-skills-url, listing names and descriptions and never a
+// body, so the palette lists what a run resolves:
+//
+//	src := skill.NewFileSystemSource(os.DirFS("skills"))
+//	agent, _ := aguiadk.New(root, aguiadk.WithSkills(nil, src))
+//	mux.Handle("GET /skills/", aguiadk.SkillCatalog(nil, src))
+//
+// WithAttachments reads the files a user message carries, the refs the
+// component's data-attachments-url upload answered, and gives them to the model
+// as inline data; aguistore.Attachments serves that upload route.
+//
 // # Long-term memory
 //
 // WithMemory gives the agent an ADK memory.Service, so its load_memory and

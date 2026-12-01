@@ -63,4 +63,17 @@
 //	store, _ := aguistore.OpenSQL(ctx, db, aguistore.WithMemory(mem, aguiadk.AppName))
 //	agent, _ := aguiadk.New(root, aguiadk.WithUserID(userID),
 //		aguiadk.WithThreadStore(store), aguiadk.WithMemory(mem))
+//
+// Both are also an AttachmentStore, keeping the files a user uploads (SQL in a
+// fourth table, bytes and all). Attachments serves the upload route the web
+// component's data-attachments-url posts to, refusing a file past its size cap
+// with 413 and a type outside its allow-list with 415; aguiadk's
+// WithAttachments reads the files back, so the model sees each one a message
+// carries. An AttachmentStore over object storage is two methods:
+//
+//	mux.Handle("/attachments/", http.StripPrefix("/attachments", aguistore.Attachments(store, userID)))
+//	agent, _ := aguiadk.New(root, aguiadk.WithUserID(userID), aguiadk.WithAttachments(store))
+//
+// A thread's deletion leaves its files: an attachment belongs to its user, and
+// the same ref may be sent again in another thread.
 package aguistore

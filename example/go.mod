@@ -28,11 +28,14 @@ replace github.com/Artui/go-services/aguix => ../aguix
 
 replace github.com/Artui/go-services/aguiadk => ../aguiadk
 
+replace github.com/Artui/go-services/aguistore => ../aguistore
+
 require (
 	github.com/Artui/go-services v0.7.2
 	github.com/Artui/go-services/adkx v0.2.0
 	github.com/Artui/go-services/aguiadk v0.0.0-00010101000000-000000000000
-	github.com/Artui/go-services/aguix v0.7.0
+	github.com/Artui/go-services/aguistore v0.0.0-00010101000000-000000000000
+	github.com/Artui/go-services/aguix v0.7.1
 	github.com/Artui/go-services/ginx v0.0.0-00010101000000-000000000000
 	github.com/Artui/go-services/httpx v0.0.0-00010101000000-000000000000
 	github.com/Artui/go-services/mcpx v0.0.0-00010101000000-000000000000
@@ -119,6 +122,7 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261019180522-ce908d29299b // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect

@@ -16,7 +16,8 @@ Four shapes, because the first one found is not the only one:
 3. an entry appearing twice, byte for byte, which is what a branch cut while its
    work sat under ``[Unreleased]`` produces once main releases that work -- the
    headings are all correct there, so only this catches it;
-4. ``[Unreleased]`` emptied without a new version heading to account for it.
+4. ``[Unreleased]`` emptied without a new version heading, or a new module tag
+   in ``## Adapters``, to account for it.
 
 Whole entries are compared rather than first lines. Two releases may legitimately
 open two different entries with the same sentence -- a link to one documentation
@@ -33,6 +34,7 @@ from pathlib import Path
 _VERSION = re.compile(r"^## \[(?P<name>[^\]]+)\]")
 _SECTION = re.compile(r"^### ")
 _ENTRY = re.compile(r"^- ")
+_TOKEN = re.compile(r"`[a-z0-9][a-z0-9_/-]*/v[0-9]+\.[0-9]+\.[0-9]+`")
 
 
 def _sections(lines: list[str]) -> list[tuple[str, list[str]]]:
@@ -45,6 +47,18 @@ def _sections(lines: list[str]) -> list[tuple[str, list[str]]]:
         elif blocks:
             blocks[-1][1].append(line)
     return blocks
+
+
+def _adapter_tokens(lines: list[str]) -> set[str]:
+    """The module versions the ``## Adapters`` section names, as release-detect reads them."""
+    tokens: set[str] = set()
+    inside = False
+    for line in lines:
+        if line.startswith("## "):
+            inside = line == "## Adapters"
+        elif inside:
+            tokens.update(_TOKEN.findall(line))
+    return tokens
 
 
 def _entries(body: list[str]) -> list[str]:
@@ -116,7 +130,8 @@ def _emptied(path: Path, blocks: list[tuple[str, list[str]]], names: set[str]) -
     changelog anywhere. What matters is the *transition*: entries were under
     ``[Unreleased]`` in HEAD, they are gone now, and no new version heading
     arrived to account for them. A release bump moves them under a heading it
-    adds in the same commit, so it never trips this.
+    adds in the same commit, and a module release into an ``## Adapters``
+    paragraph naming a new tag, so neither trips this.
     """
     now = next((body for name, body in blocks if name == "Unreleased"), None)
     if now is None or any(_ENTRY.match(line) for line in now):
@@ -128,6 +143,8 @@ def _emptied(path: Path, blocks: list[tuple[str, list[str]]], names: set[str]) -
     if not any(_ENTRY.match(line) for line in was):
         return []
     if names - {name for name, _ in _sections(before)}:
+        return []
+    if _adapter_tokens(path.read_text(encoding="utf-8").split("\n")) - _adapter_tokens(before):
         return []
     return [
         f"{path}: '[Unreleased]' had entries and now has none, and no version heading was added "

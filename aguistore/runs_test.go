@@ -205,6 +205,40 @@ func TestAFollowerSeesTheRunLiveAndToItsEnd(t *testing.T) {
 	}
 }
 
+// The follower reads a batch that does not end the run, whatever the machine's
+// load, which a run finishing in one read after the gate opens leaves to chance.
+func TestAFollowerReadsALiveBatchBeforeTheRunEnds(t *testing.T) {
+	started, more, end := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	agent := aguix.AgentFunc(func(ctx context.Context, _ aguix.RunInput, out *aguix.Stream) error {
+		for _, ev := range halfSaid {
+			_ = out.Emit(ev)
+		}
+		close(started)
+		<-more
+		_ = out.Emit(aguix.TextMessageContent("m1", " more"))
+		select {
+		case <-end:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return out.Emit(aguix.TextMessageEnd("m1"))
+	})
+	r := newRig(t, NewMemory(), agent, WithWatch(time.Hour, time.Hour, 0))
+	done := make(chan string)
+	go func() { done <- r.run(t, "alice", runInput("th1", "r1", askHello)) }()
+	<-started
+	lines := r.stream(t, context.Background(), "alice", "th1", 0)
+	until(t, lines, `"Half"`)
+	close(more)
+	until(t, lines, `" more"`)
+	close(end)
+	tail := strings.Join(rest(lines), "\n")
+	<-done
+	if !strings.Contains(tail, "RUN_FINISHED") {
+		t.Errorf("no RUN_FINISHED in the followed tail:\n%s", tail)
+	}
+}
+
 func TestARunTheClientLeftReplaysAsInterrupted(t *testing.T) {
 	started := make(chan struct{})
 	r := newRig(t, NewMemory(), gated(started, nil, halfSaid, nil))

@@ -101,15 +101,16 @@ func New(root agent.Agent, opts ...Option) (aguix.Agent, error) {
 }
 
 type bridge struct {
-	root       agent.Agent
-	userID     func(context.Context) (string, error)
-	newService func() session.Service
-	newRunner  func(session.Service) (*runner.Runner, error)
-	approval   *Approval
-	store      ThreadStore
-	runs       RunStore
-	memory     memory.Service
-	optErr     error
+	root        agent.Agent
+	userID      func(context.Context) (string, error)
+	newService  func() session.Service
+	newRunner   func(session.Service) (*runner.Runner, error)
+	approval    *Approval
+	store       ThreadStore
+	runs        RunStore
+	memory      memory.Service
+	attachments AttachmentReader
+	optErr      error
 
 	instructions runInstructions
 
@@ -129,7 +130,7 @@ func (b *bridge) Run(ctx context.Context, in aguix.RunInput, out *aguix.Stream) 
 	if err != nil {
 		return err
 	}
-	history, tail, err := rebuild(messages, b.root.Name())
+	history, tail, err := rebuildFiles(messages, b.root.Name(), b.filesOf(ctx, userID))
 	if err != nil {
 		return err
 	}
@@ -149,12 +150,16 @@ func (b *bridge) Run(ctx context.Context, in aguix.RunInput, out *aguix.Stream) 
 	if err != nil {
 		return err
 	}
+	added, err := b.instructions.of(ctx, in)
+	if err != nil {
+		return err
+	}
 	claimed, err := b.startRun(ctx, userID, in)
 	if err != nil {
 		return err
 	}
 	ctx, answered := watchTools(ctx)
-	interrupts, err := b.serve(ctx, in, out, userID, messages, history, tail, tools, denied, seed)
+	interrupts, err := b.serve(ctx, in, out, userID, messages, history, tail, tools, denied, seed, added)
 	if answered.reached() {
 		claimed = nil
 	}
@@ -166,6 +171,7 @@ func (b *bridge) Run(ctx context.Context, in aguix.RunInput, out *aguix.Stream) 
 func (b *bridge) serve(
 	ctx context.Context, in aguix.RunInput, out *aguix.Stream, userID string, messages []aguix.Message,
 	history []*session.Event, tail *genai.Content, tools []*clientTool, denied map[string]bool, seed map[string]any,
+	added string,
 ) ([]aguix.Interrupt, error) {
 	r, svc, err := b.prepare(ctx, userID, in.ThreadID, history, seed)
 	if err != nil {
@@ -179,7 +185,7 @@ func (b *bridge) serve(
 
 	tr := newTranslator(messageIDs(in.RunID))
 	tr.approval, tr.denied, tr.based = b.approval, denied, seed != nil
-	ctx, queued := withSink(withClientTools(withInstructions(ctx, b.instructions.of(in)), tools))
+	ctx, queued := withSink(withClientTools(withInstructions(ctx, added), tools))
 	tr.sink = queued
 	w := &wire{out: out, rec: &recorder{prior: slices.Clone(messages)}}
 	queued.live = w.live

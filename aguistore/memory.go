@@ -13,14 +13,16 @@ import (
 	"github.com/Artui/go-services/aguix"
 )
 
-// Memory is a Store that keeps threads for the life of the process: for
-// development, tests and a single process that may forget on restart.
+// Memory is a Store and an AttachmentStore that keeps threads and files for
+// the life of the process: for development, tests and a single process that
+// may forget on restart.
 type Memory struct {
 	cfg     config
 	mu      sync.Mutex
 	threads map[string]map[string]*memoryThread
 	runs    map[string]map[string]*memoryRun
 	logs    map[string]map[string]*memoryLog
+	files   map[string]map[string]memoryFile
 }
 
 // memoryRun is a thread's run status, kept apart from its messages as SQL keeps
@@ -40,7 +42,7 @@ type memoryThread struct {
 func NewMemory(opts ...Option) *Memory {
 	return &Memory{
 		cfg: configure(opts), threads: map[string]map[string]*memoryThread{}, runs: map[string]map[string]*memoryRun{},
-		logs: map[string]map[string]*memoryLog{},
+		logs: map[string]map[string]*memoryLog{}, files: map[string]map[string]memoryFile{},
 	}
 }
 

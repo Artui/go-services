@@ -48,7 +48,13 @@ type callRef struct {
 // Assistant turns are authored by author, the root agent's name, and everything
 // else by "user": ADK presents a turn by any other author to the model as
 // another agent's context rather than as its own conversation.
-func rebuild(messages []aguix.Message, author string) (history []*session.Event, tail *genai.Content, err error) {
+func rebuild(messages []aguix.Message, author string) ([]*session.Event, *genai.Content, error) {
+	return rebuildFiles(messages, author, nil)
+}
+
+// rebuildFiles is rebuild with each user turn's attachments read by files, a
+// nil files reading none.
+func rebuildFiles(messages []aguix.Message, author string, files attachParts) (history []*session.Event, tail *genai.Content, err error) {
 	// ADK pairs every call of an id with that id's last result, so a call whose
 	// id a later message reuses is renamed in history, together with its result.
 	lastCall := map[string]int{}
@@ -66,8 +72,17 @@ func rebuild(messages []aguix.Message, author string) (history []*session.Event,
 		switch m.Role {
 		case "user":
 			thoughts = nil
-			// Text only: image and other non-text parts are not carried yet.
-			turns = append(turns, turn{userTurn, genai.NewContentFromText(m.Text(), genai.RoleUser)})
+			// Content parts other than text are not carried; WithAttachments'
+			// files are, after the text.
+			content := genai.NewContentFromText(m.Text(), genai.RoleUser)
+			if files != nil {
+				parts, err := files(m)
+				if err != nil {
+					return nil, nil, err
+				}
+				content.Parts = append(content.Parts, parts...)
+			}
+			turns = append(turns, turn{userTurn, content})
 		case "reasoning":
 			// Claude refuses a tool result whose call's turn lost its thinking, so
 			// its signed blocks go back unchanged, on the model turn they sit in:

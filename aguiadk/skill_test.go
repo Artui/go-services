@@ -158,8 +158,8 @@ func TestSkillCatalogOfNoSkillsIsAnEmptyList(t *testing.T) {
 }
 
 func TestARunWithNoUserMessagePicksNoSkill(t *testing.T) {
-	ri := runInstructions{skills: skills}
-	if got := ri.skill(input("run-1", aguix.Message{Role: "assistant", Content: aguix.TextContent("/triage")})); got != "" {
-		t.Errorf("got %q", got)
+	ri := runInstructions{skills: skillSet{skills: skills}}
+	if got, err := ri.skill(t.Context(), input("run-1", aguix.Message{Role: "assistant", Content: aguix.TextContent("/triage")})); got != "" || err != nil {
+		t.Errorf("got %q %v", got, err)
 	}
 }

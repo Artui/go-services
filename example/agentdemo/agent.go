@@ -20,8 +20,10 @@ package main
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -29,6 +31,7 @@ import (
 
 	"github.com/Artui/go-services/adkx"
 	"github.com/Artui/go-services/aguiadk"
+	"github.com/Artui/go-services/aguistore"
 	"github.com/Artui/go-services/aguix"
 	"github.com/Artui/go-services/example"
 	"google.golang.org/adk/v2/agent"
@@ -36,6 +39,7 @@ import (
 	"google.golang.org/adk/v2/model"
 	"google.golang.org/adk/v2/model/anthropicmodel"
 	"google.golang.org/adk/v2/tool"
+	"google.golang.org/adk/v2/tool/skilltoolset/skill"
 )
 
 const modelName = "claude-sonnet-5-5"
@@ -76,8 +80,21 @@ func principal(ctx agent.Context) (any, error) {
 	return strconv.ParseInt(ctx.UserID(), 10, 64)
 }
 
-// newHandler serves llm over AG-UI with the registry's specs as its tools.
-func newHandler(llm model.LLM, db *sql.DB) (http.Handler, error) {
+// skillFiles holds one directory per skill, each named as its SKILL.md's
+// frontmatter name, which is the layout ADK's file system source reads.
+//
+//go:embed skills
+var skillFiles embed.FS
+
+// newServer serves llm over AG-UI at /agent with the registry's specs as its
+// tools, the member's uploads at /attachments/, the skills catalog at
+// /skills/, and the page at /.
+//
+// Uploads are kept in memory, so a restart forgets them; the bridge reads them
+// back, so the model sees each file the member attached as inline data. The
+// bridge and the catalog take the same skill source, so the palette lists what
+// a /name resolves to.
+func newServer(llm model.LLM, db *sql.DB) (http.Handler, error) {
 	specs, err := adkx.Toolset(example.Registry(db), principal)
 	if err != nil {
 		return nil, fmt.Errorf("toolset: %w", err)
@@ -94,7 +111,14 @@ func newHandler(llm model.LLM, db *sql.DB) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("agent: %w", err)
 	}
-	bridge, err := aguiadk.New(root, aguiadk.WithUserID(userID))
+	dir, err := fs.Sub(skillFiles, "skills")
+	if err != nil {
+		return nil, fmt.Errorf("skills: %w", err)
+	}
+	skills := skill.NewFileSystemSource(dir)
+	files := aguistore.NewMemory()
+	bridge, err := aguiadk.New(root, aguiadk.WithUserID(userID), aguiadk.WithAttachments(files),
+		aguiadk.WithSkills(nil, skills))
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +127,12 @@ func newHandler(llm model.LLM, db *sql.DB) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("handler: %w", err)
 	}
-	return withMember(handler), nil
+	mux := http.NewServeMux()
+	mux.Handle("POST /agent", handler)
+	mux.Handle("/attachments/", http.StripPrefix("/attachments", aguistore.Attachments(files, userID)))
+	mux.Handle("GET /skills/", aguiadk.SkillCatalog(nil, skills))
+	mux.HandleFunc("GET /{$}", page)
+	return withMember(mux), nil
 }
 
 func main() {
@@ -130,18 +159,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("model: %v", err)
 	}
-	handler, err := newHandler(llm, db)
+	handler, err := newServer(llm, db)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	mux := http.NewServeMux()
-	mux.Handle("POST /agent", handler)
-	mux.HandleFunc("GET /", page)
-
 	address := "localhost:" + port()
 	log.Printf("agentdemo on http://%s", address)
-	server := &http.Server{Addr: address, Handler: mux}
+	server := &http.Server{Addr: address, Handler: handler}
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
