@@ -165,8 +165,12 @@ func (s *SQL) exists(ctx context.Context, userID, threadID, doing string) error 
 	return nil
 }
 
-// DeleteThread removes the thread and its run status.
+// DeleteThread removes the thread and its run status, after its memory when
+// WithMemory names one.
 func (s *SQL) DeleteThread(ctx context.Context, userID, threadID string) error {
+	if err := s.cfg.forget(ctx, userID, threadID); err != nil {
+		return err
+	}
 	for _, table := range []string{"aguistore_threads", "aguistore_runs"} {
 		if _, err := s.db.ExecContext(ctx,
 			s.q(`DELETE FROM `+table+` WHERE user_id = ? AND thread_id = ?`), userID, threadID); err != nil {

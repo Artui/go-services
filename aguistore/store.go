@@ -51,8 +51,10 @@ type Store interface {
 type Option func(*config)
 
 type config struct {
-	now     func() time.Time
-	dialect Dialect
+	now       func() time.Time
+	dialect   Dialect
+	memory    *ADKMemory
+	memoryApp string
 }
 
 // WithClock sets the clock a store stamps each save with; the default is

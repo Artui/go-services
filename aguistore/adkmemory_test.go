@@ -155,6 +155,22 @@ func TestMemoryRanksByWordsSharedAndCapsAtTen(t *testing.T) {
 	}
 }
 
+func TestEveryDialectOrdersZeroTimeTiesByThreadID(t *testing.T) {
+	forEachMemoryDialect(t, func(t *testing.T, m *ADKMemory) {
+		zero := func(id, text string) *session.Event {
+			ev := said(id, "user", text, 0)
+			ev.Timestamp = time.Time{}
+			return ev
+		}
+		remember(t, m, fakeSession{"app", "alice", "th2", []*session.Event{zero("b1", "owl two"), zero("b2", "owl three")}})
+		remember(t, m, fakeSession{"app", "alice", "th1", []*session.Event{zero("a1", "owl one")}})
+		want := []string{"owl one", "owl two", "owl three"}
+		if got := recall(t, m, "app", "alice", "owl"); !slices.Equal(got, want) {
+			t.Errorf("zero-time ties came back %q, want %q", got, want)
+		}
+	})
+}
+
 func TestMemoryLeavesThoughtsOutAndKeepsTheEntrysFields(t *testing.T) {
 	m := openMemory(t)
 	thinking := &session.Event{ID: "t1", Author: "librarian", LLMResponse: model.LLMResponse{Content: &genai.Content{

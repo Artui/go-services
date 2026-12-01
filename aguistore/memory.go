@@ -106,8 +106,11 @@ func (s *Memory) RenameThread(_ context.Context, userID, threadID, title string)
 	return nil
 }
 
-// DeleteThread removes the thread.
-func (s *Memory) DeleteThread(_ context.Context, userID, threadID string) error {
+// DeleteThread removes the thread, after its memory when WithMemory names one.
+func (s *Memory) DeleteThread(ctx context.Context, userID, threadID string) error {
+	if err := s.cfg.forget(ctx, userID, threadID); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.threads[userID], threadID)
@@ -121,14 +124,15 @@ func (s *Memory) StartRun(
 ) (json.RawMessage, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	run := s.run(userID, threadID)
 	var claimed json.RawMessage
 	if len(resumes) > 0 {
-		if !claimable(run.status, run.interrupts, resumes) {
+		parked := s.runs[userID][threadID]
+		if parked == nil || !claimable(parked.status, parked.interrupts, resumes) {
 			return nil, false, nil
 		}
-		claimed = run.interrupts
+		claimed = parked.interrupts
 	}
+	run := s.run(userID, threadID)
 	run.runID, run.status, run.reason, run.interrupts = runID, StatusRunning, "", nil
 	return claimed, true, nil
 }

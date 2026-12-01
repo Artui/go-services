@@ -27,4 +27,14 @@
 // text/event-stream is answered with the list again each time it changes (see
 // WithWatch). Each stored activity's last snapshot is in the thread, where the
 // run sent it.
+//
+// ADKMemory is ADK's long-term memory in a third table, for aguiadk's
+// WithMemory: load_memory and preload_memory then recall a user's earlier
+// threads, from the same database. Open the stores with WithMemory naming it,
+// so deleting a thread deletes what the agent remembers of it too:
+//
+//	mem, _ := aguistore.OpenADKMemory(ctx, db)
+//	store, _ := aguistore.OpenSQL(ctx, db, aguistore.WithMemory(mem, aguiadk.AppName))
+//	agent, _ := aguiadk.New(root, aguiadk.WithUserID(userID),
+//		aguiadk.WithThreadStore(store), aguiadk.WithMemory(mem))
 package aguistore
