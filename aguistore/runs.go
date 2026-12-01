@@ -7,7 +7,9 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
+	services "github.com/Artui/go-services"
 	"github.com/Artui/go-services/aguix"
 )
 
@@ -16,38 +18,49 @@ import (
 //
 // A run is owned by the process serving it: its log is in the store, so any
 // process replays it, but only the owner follows it without polling and only
-// the owner can cancel it. Wire it on both sides of the agent, error handling
-// left out here:
+// the owner can cancel it. Serve the agent through it, error handling left
+// out here:
 //
-//	runs := aguistore.NewRuns(store, userID)
-//	agent, _ := aguix.Handler(runs.Agent(bridge), runs.Options()...)
+//	runs := aguistore.NewRuns(store, userID, aguistore.WithDetach(time.Hour))
+//	agent, _ := runs.Handler(bridge)
 //	threads := aguistore.Handler(store, userID, aguistore.WithRuns(runs))
+//
+// aguix.Handler(runs.Agent(bridge), runs.Options()...) logs and cancels runs
+// too, but neither claims a thread nor detaches nor resumes a run.
 //
 // A run whose user does not resolve is not logged.
 type Runs struct {
-	log     RunLog
-	userID  func(context.Context) (string, error)
-	onError func(error)
+	log       RunLog
+	userID    func(context.Context) (string, error)
+	onError   func(error)
+	detachFor time.Duration
+	maxBody   int64
 
 	mu   sync.Mutex
 	live map[[2]string]*liveRun
 }
 
-// liveRun is one run this process serves, from its RUN_STARTED until its
-// terminal frame, or its end without one.
+// liveRun is one run this process serves, from its claim or RUN_STARTED until
+// its terminal frame, or its end without one.
 type liveRun struct {
 	runID   string
+	parent  string
 	seq     int64
 	fold    *fold
 	cancel  context.CancelCauseFunc
 	changed chan struct{}
 }
 
+func newLiveRun(runID string) *liveRun {
+	return &liveRun{runID: runID, fold: newFold(), changed: make(chan struct{})}
+}
+
 // RunsOption configures Runs.
 type RunsOption func(*Runs)
 
-// WithLogErrors hands fn every error writing the log: a run never fails for
-// one, so its replay may then miss frames the client saw.
+// WithLogErrors hands fn every error writing or reading the log, and a
+// detached run's panic: a run never fails for a log error, so its replay may
+// then miss frames the client saw.
 func WithLogErrors(fn func(error)) RunsOption {
 	return func(r *Runs) { r.onError = fn }
 }
@@ -55,7 +68,9 @@ func WithLogErrors(fn func(error)) RunsOption {
 // NewRuns returns a Runs writing to log, for the users userID resolves; pass
 // the function aguiadk.WithUserID and Handler are given.
 func NewRuns(log RunLog, userID func(context.Context) (string, error), opts ...RunsOption) *Runs {
-	r := &Runs{log: log, userID: userID, onError: func(error) {}, live: map[[2]string]*liveRun{}}
+	r := &Runs{log: log, userID: userID, onError: func(error) {}, live: map[[2]string]*liveRun{},
+		maxBody: services.DefaultMaxBodyBytes,
+	}
 	for _, opt := range opts {
 		opt(r)
 	}
@@ -169,7 +184,8 @@ func (r *Runs) changes(userID, threadID, runID string) <-chan struct{} {
 }
 
 // Observe logs one frame; a RUN_STARTED is logged with the run's new turn as
-// its input, the messages a replay shows before the run saved them.
+// its input, the messages a replay shows before the run saved them, and the
+// run it resumes as its parentRunId.
 func (r *Runs) Observe(ctx context.Context, in aguix.RunInput, ev aguix.Event) {
 	user, err := r.userID(ctx)
 	if err != nil || user == "" {
@@ -180,7 +196,12 @@ func (r *Runs) Observe(ctx context.Context, in aguix.RunInput, ev aguix.Event) {
 	if ev.Type == aguix.EventRunStarted {
 		raw = withInput(raw, in)
 		r.mu.Lock()
-		r.live[key] = &liveRun{runID: in.RunID, fold: newFold(), changed: make(chan struct{})}
+		// A run Handler claimed is already here; one it did not replaces any other.
+		if run := r.live[key]; run == nil || run.runID != in.RunID || run.seq > 0 {
+			r.live[key] = newLiveRun(in.RunID)
+		} else if run.parent != "" {
+			raw = withParent(raw, run.parent)
+		}
 		r.mu.Unlock()
 	}
 	r.mu.Lock()
@@ -268,5 +289,5 @@ func withInput(raw []byte, in aguix.RunInput) []byte {
 		"threadId": in.ThreadID, "runId": in.RunID, "messages": nonNil(turn),
 		"tools": []any{}, "context": []any{},
 	})
-	return slices.Concat(raw[:len(raw)-1], []byte(`,"input":`), input, []byte("}"))
+	return splice(raw, "input", input)
 }

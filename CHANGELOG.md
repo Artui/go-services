@@ -697,6 +697,29 @@ kernel v0.7.2, aguix v0.7.0, adkx v0.2.0.
     is followed without polling, and cancelled, only by the process serving
     it; a process that dies mid-run leaves its log running, so a follower ends
     when its watch duration does.
+- **`Runs.Handler` serves the agent and claims each run's thread.** It is
+  `aguix.Handler` over `Runs.Agent` with `Runs.Options()`, behind a gate that
+  reads the run input before the stream opens:
+  - **A start on a thread another run of the user's holds answers 409**
+    `{"error", "thread_id", "run_id"}`, naming that run, which the web
+    component reattaches to.
+  - **A detached run outlives its request.** With `aguistore.WithDetach(d)`, a
+    run whose `forwardedProps` carries `"detach": true` runs on a context its
+    client's leaving does not cancel, bounded by `d`. Its response streams the
+    run while the client stays, its log replays it after, and `POST
+    <id>/cancel/` still stops it. A detached run whose agent panics is
+    recovered, reported to `WithLogErrors`, and replays as `interrupted`.
+    Without `WithDetach` such a run ends with its client, as before.
+  - **`POST resume/<run_id>/` answers a parked run**, the route the web
+    component's inbox posts to. It answers 404 unless the thread's log ends on
+    `run_id` waiting, and 400 naming in `unanswered` each interrupt the resume
+    leaves out. Otherwise it starts the run, and that run's RUN_STARTED, live
+    and logged, carries `parentRunId: <run_id>`.
+  - `aguistore.WithMaxBodyBytes` caps the input the gate reads, and is handed
+    on to aguix.
+  - What it does not do: the claim is held by the process serving the run, so a
+    start served by another process is not refused; an anonymous run is
+    neither claimed nor detached, and a resume refuses one with 401.
 - **`scripts/agui-wire/verify-transcripts.mjs` reads `aguistore`'s recorded
   replays too**, and checks each against the live run it replays.
 
