@@ -53,6 +53,7 @@ const html = `<!doctype html>
 
 <ag-ui-chat
   endpoint="/agent"
+  data-attachments-url="/attachments/"
   title-text="Librarian"
   placement="bottom-right"></ag-ui-chat>
 
@@ -62,7 +63,7 @@ const html = `<!doctype html>
   // element into the chat. The /bundle entry inlines @ag-ui/client, which a
   // browser could not resolve from bare imports on its own.
   import { defineChat } from
-    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.11.0/dist/agents-web-components.bundle.js";
+    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.18.0/dist/agents-web-components.bundle.js";
   defineChat();
 </script>
 </body>

@@ -755,6 +755,31 @@ directory and shared inbox. Its floors: kernel v0.7.2, aguix v0.7.1.
 
 ## [Unreleased]
 
+### Added
+
+- **`aguistore` keeps uploaded files and serves the web component's upload
+  route.** `AttachmentStore` (`PutAttachment`, `ReadAttachment`, scoped by user)
+  is met by `Memory` and by `SQL`, whose new `aguistore_attachments` table keeps
+  the bytes (`BLOB`, `BYTEA` or `LONGBLOB`) and is created by `OpenSQL`.
+  `Attachments(store, userID, ...)` answers the multipart `POST` the web
+  component's `data-attachments-url` sends (the `file` field) with 201 and the
+  `AttachmentRef` it reads, `{id, name, mime, size}`. The mime is the part's
+  declared type, or the sniffed one when it declares none or
+  `application/octet-stream`. A file past `WithMaxAttachmentSize` (10 MiB by
+  default) is 413; a type outside `WithAttachmentTypes` (PDF, PNG, JPEG, GIF and
+  WebP by default) is 415; a form with no file is 400; each answers
+  `{"error": ...}`, which the component shows on the chip. There is no download
+  route, so the ref carries no `url`.
+- **`aguiadk.WithAttachments` gives the model the files a message carries.**
+  The web component puts each upload's ref on the user message, in `metadata`
+  under `attachments`; every run reads each ref of each user turn through an
+  `AttachmentReader` (any `aguistore.AttachmentStore` is one) and puts the bytes
+  on that turn as inline data, under the stored mime, after the turn's text. A
+  ref the reader does not find, a deleted file or another user's id, becomes a
+  line naming the file, so a thread outlives its files; a reader's error fails
+  the run. Neither module imports the other: `example/` holds the two
+  signatures together.
+
 ## [0.7.2] - 2026-12-01
 
 ### Added

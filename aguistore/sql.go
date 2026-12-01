@@ -12,9 +12,10 @@ import (
 	"github.com/Artui/go-services/aguix"
 )
 
-// SQL is a RunStore and a RunLog over database/sql tables: aguistore_threads
-// for the messages, aguistore_runs for the run status, and aguistore_logs and
-// aguistore_log_events for each thread's run log. OpenSQL creates any that is
+// SQL is a RunStore, a RunLog and an AttachmentStore over database/sql tables:
+// aguistore_threads for the messages, aguistore_runs for the run status,
+// aguistore_logs and aguistore_log_events for each thread's run log, and
+// aguistore_attachments for uploaded files, bytes and all. OpenSQL creates any that is
 // missing, so a database an earlier aguistore made gains the newer ones.
 //
 // It speaks SQLite unless WithDialect names Postgres or MySQL. A save is one
@@ -31,7 +32,7 @@ var schema = schemas(SQLite)[0]
 
 // schemas are the store's tables in d's column types.
 func schemas(d Dialect) []string {
-	key, text := d.keyType(), d.textType()
+	key, text, blob := d.keyType(), d.textType(), d.blobType()
 	return []string{`CREATE TABLE IF NOT EXISTS aguistore_threads (
 	user_id ` + key + ` NOT NULL,
 	thread_id ` + key + ` NOT NULL,
@@ -63,6 +64,15 @@ func schemas(d Dialect) []string {
 	seq BIGINT NOT NULL,
 	event ` + text + ` NOT NULL,
 	PRIMARY KEY (user_id, thread_id, seq)
+)`, `CREATE TABLE IF NOT EXISTS aguistore_attachments (
+	user_id ` + key + ` NOT NULL,
+	attachment_id ` + key + ` NOT NULL,
+	name ` + text + ` NOT NULL,
+	mime ` + text + ` NOT NULL,
+	size BIGINT NOT NULL,
+	data ` + blob + ` NOT NULL,
+	created_at BIGINT NOT NULL,
+	PRIMARY KEY (user_id, attachment_id)
 )`}
 }
 

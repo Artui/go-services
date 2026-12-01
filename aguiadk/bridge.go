@@ -101,15 +101,16 @@ func New(root agent.Agent, opts ...Option) (aguix.Agent, error) {
 }
 
 type bridge struct {
-	root       agent.Agent
-	userID     func(context.Context) (string, error)
-	newService func() session.Service
-	newRunner  func(session.Service) (*runner.Runner, error)
-	approval   *Approval
-	store      ThreadStore
-	runs       RunStore
-	memory     memory.Service
-	optErr     error
+	root        agent.Agent
+	userID      func(context.Context) (string, error)
+	newService  func() session.Service
+	newRunner   func(session.Service) (*runner.Runner, error)
+	approval    *Approval
+	store       ThreadStore
+	runs        RunStore
+	memory      memory.Service
+	attachments AttachmentReader
+	optErr      error
 
 	instructions runInstructions
 
@@ -129,7 +130,7 @@ func (b *bridge) Run(ctx context.Context, in aguix.RunInput, out *aguix.Stream) 
 	if err != nil {
 		return err
 	}
-	history, tail, err := rebuild(messages, b.root.Name())
+	history, tail, err := rebuildFiles(messages, b.root.Name(), b.filesOf(ctx, userID))
 	if err != nil {
 		return err
 	}

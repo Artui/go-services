@@ -79,7 +79,7 @@ func run(t *testing.T, llm model.LLM, db *sql.DB) []map[string]any {
 
 func runBody(t *testing.T, llm model.LLM, db *sql.DB, body string) []map[string]any {
 	t.Helper()
-	h, err := newHandler(llm, db)
+	h, err := newServer(llm, db)
 	if err != nil {
 		t.Fatal(err)
 	}
