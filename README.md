@@ -196,7 +196,7 @@ consumer.
 
 ## Modules and requirements
 
-Seven modules, taken separately, because Go has no optional dependencies and
+Eight modules, taken separately, because Go has no optional dependencies and
 their floors genuinely differ.
 
 | Module | Go | Depends on |
@@ -208,13 +208,14 @@ their floors genuinely differ.
 | `.../go-services/adkx` | 1.26.10 | `google.golang.org/adk/v2` |
 | `.../go-services/aguix` | 1.24 | nothing beyond the kernel |
 | `.../go-services/aguiadk` | 1.26.10 | `adkx`, `aguix`, `google.golang.org/adk/v2` |
-| `.../go-services/aguistore` | 1.26.10 | `aguix`, `google.golang.org/adk/v2`; `modernc.org/sqlite`, `pgx` and `go-sql-driver/mysql` in its tests only |
+| `.../go-services/aguistore` | 1.26.10 | `aguix`, `google.golang.org/adk/v2`, `golang.org/x/text`; `modernc.org/sqlite`, `pgx` and `go-sql-driver/mysql` in its tests only |
 
 The kernel's 1.24 is `encoding/json`'s `omitzero`, which `Optional[T]` needs.
-`mcpx` follows the MCP SDK. `ginx` is highest because clearing Gin's transitive
-advisories pulls in `x/crypto` and `quic-go` releases that require 1.26 -- Gin
+`mcpx` follows the MCP SDK. `ginx` needs 1.26 because clearing Gin's transitive
+advisories pulls in `x/crypto` and `quic-go` releases that require it -- Gin
 requires `quic-go` directly for HTTP/3, which is how a router comes to carry a
-QUIC stack. None of that reaches the other modules.
+QUIC stack. None of that reaches the other modules. The highest floor, 1.26.10,
+is ADK v2.8.0's own, and every module that imports ADK takes it.
 
 ## License
 
