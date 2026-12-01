@@ -58,15 +58,19 @@ func WithRunContext() Option {
 // runInstructions is what the bridge's options add to a run's instructions.
 type runInstructions struct {
 	runContext bool
-	skills     map[string]Skill
+	skills     skillSet
 }
 
 // of renders the text a run adds to every model call, empty when it adds none.
 // The skill goes first, so the context block's closing line, which defers to
 // the instructions above it, covers the skill as well.
-func (ri runInstructions) of(in aguix.RunInput) string {
+func (ri runInstructions) of(ctx context.Context, in aguix.RunInput) (string, error) {
 	var texts []string
-	if text := ri.skill(in); text != "" {
+	text, err := ri.skill(ctx, in)
+	if err != nil {
+		return "", err
+	}
+	if text != "" {
 		texts = append(texts, text)
 	}
 	if ri.runContext {
@@ -74,7 +78,7 @@ func (ri runInstructions) of(in aguix.RunInput) string {
 			texts = append(texts, text)
 		}
 	}
-	return strings.Join(texts, "\n\n")
+	return strings.Join(texts, "\n\n"), nil
 }
 
 // renderRunContext fences items as django-ag-ui's render_untrusted_context does,
