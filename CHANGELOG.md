@@ -711,15 +711,41 @@ kernel v0.7.2, aguix v0.7.0, adkx v0.2.0.
     recovered, reported to `WithLogErrors`, and replays as `interrupted`.
     Without `WithDetach` such a run ends with its client, as before.
   - **`POST resume/<run_id>/` answers a parked run**, the route the web
-    component's inbox posts to. It answers 404 unless the thread's log ends on
-    `run_id` waiting, and 400 naming in `unanswered` each interrupt the resume
-    leaves out. Otherwise it starts the run, and that run's RUN_STARTED, live
+    component's inbox posts to. It answers 404 unless the thread is parked on
+    `run_id`, and 400 naming in `unanswered` each interrupt the resume leaves
+    out. Where the store's run status names a run, that decides, since the
+    inbox advertises it: a resume cut off before it ran a call parks the old
+    interrupts again under its own run id, while its log records it failed.
+    Otherwise the thread's log decides. Otherwise it starts the run, and that run's RUN_STARTED, live
     and logged, carries `parentRunId: <run_id>`.
   - `aguistore.WithMaxBodyBytes` caps the input the gate reads, and is handed
     on to aguix.
   - What it does not do: the claim is held by the process serving the run, so a
     start served by another process is not refused; an anonymous run is
     neither claimed nor detached, and a resume refuses one with 401.
+- **`aguistore.Directory` serves several agents' directory and shared inbox**,
+  the routes the web component's `<ag-ui-agents>` reads, as django-ag-ui's
+  `AgentsDirectory` does. Each `DirectoryAgent` names its identity, its
+  endpoint, the URL of each route the host serves for it (null when empty),
+  its `Store` and the `UserID` that admits a caller.
+  - **`GET agents/`** lists `{"agents": [{id, name, description, endpoint,
+    tools_url, threads_url, runs_url, skills_url, skill_editor_url,
+    routines_url, attachments_url, transcribe_url, capabilities}]}`.
+    `Capabilities` mirrors AG-UI's `AgentCapabilities` under its camelCase
+    keys: a key left nil is absent, never false, and a declared false is
+    sent.
+  - **`GET inbox/`** lists each agent's thread rows as its `Handler` lists
+    them, plus `agent_id`, newest first with ties in agent order. `?limit`
+    caps each agent's share, never past its `ListLimit`. With `Accept:
+    text/event-stream` it is a watch, as the threads list is.
+  - Both answer with an ETag and 304. An agent whose `UserID` refuses the
+    caller is left out of both; when every agent refuses, the answer is 401,
+    or 403 when every refusal wraps `services.ErrPermission`.
+- **A waiting thread row carries `run_id`**, the run `POST resume/<run_id>/`
+  answers: on the threads list when `Handler` is given `WithRuns`, and in the
+  inbox for an agent marked `Resumable`. `Thread.RunID` is the run the store's
+  run status names, read from the existing `aguistore_runs.run_id` column, so
+  the schema does not change.
 - **`scripts/agui-wire/verify-transcripts.mjs` reads `aguistore`'s recorded
   replays too**, and checks each against the live run it replays.
 
