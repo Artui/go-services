@@ -32,10 +32,12 @@
 // logs every frame aguix streams; GET /<id>/events/ replays the thread's run
 // from any point as SSE, then follows it to its end, and POST /<id>/cancel/
 // stops it. A reload, a second tab or a dropped connection picks the run up
-// where it was:
+// where it was. Runs.Handler serves the agent: a second start on a busy thread
+// answers 409, a run that asks to detach outlives its request under
+// WithDetach, and POST resume/<run_id>/ answers a parked run:
 //
-//	live := aguistore.NewRuns(store, userID)
-//	runs, _ := aguix.Handler(live.Agent(agent), live.Options()...)
+//	live := aguistore.NewRuns(store, userID, aguistore.WithDetach(time.Hour))
+//	runs, _ := live.Handler(agent)
 //	threads := aguistore.Handler(store, userID, aguistore.WithRuns(live))
 //
 // ADKMemory is ADK's long-term memory in a third table, for aguiadk's
