@@ -26,6 +26,12 @@
 // no messages, to the turn the client sent (the input the log adds to RUN_STARTED)
 // followed by what the applier files from the live run.
 //
+// The aguistore directory's agents.json and capabilities.json, written by the Go
+// tests from what GET agents/ answers, must each parse through @ag-ui/core's
+// AgentCapabilitiesSchema unchanged, and every key in them and in each section
+// must be one the schema names: its objects are loose, so a misspelt key would
+// parse and reach no client.
+//
 // A transcript is stored without the body's final blank line, which the
 // repository's end-of-file hook would strip; it is put back before splitting.
 //
@@ -39,7 +45,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import { HttpAgent, defaultApplyEvents, verifyEvents } from "@ag-ui/client";
-import { EventSchemas } from "@ag-ui/core/schemas";
+import { AgentCapabilitiesSchema, EventSchemas } from "@ag-ui/core/schemas";
 import { from, lastValueFrom, tap, toArray } from "rxjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -189,6 +195,45 @@ for (const dir of dirs) {
       failed++;
       console.error(`FAIL ${name}: ${err.message}`);
     }
+  }
+}
+const directory = join(here, "..", "..", "aguistore", "testdata", "agui", "directory");
+function undeclared(capabilities) {
+  const shape = AgentCapabilitiesSchema.shape;
+  const stray = Object.keys(capabilities).filter((key) => !(key in shape));
+  for (const [section, value] of Object.entries(capabilities)) {
+    if (section in shape && section !== "custom") {
+      const known = shape[section].unwrap().shape;
+      stray.push(...Object.keys(value).filter((key) => !(key in known)).map((key) => `${section}.${key}`));
+    }
+  }
+  return stray;
+}
+
+const declared = {
+  "capabilities.json": (body) => [body],
+  "agents.json": (body) => body.agents.map((agent) => agent.capabilities),
+};
+for (const [name, pick] of Object.entries(declared)) {
+  try {
+    const all = pick(JSON.parse(readFileSync(join(directory, name), "utf8")));
+    if (all.length === 0) {
+      throw new Error("no capabilities to check");
+    }
+    for (const capabilities of all) {
+      const parsed = AgentCapabilitiesSchema.parse(capabilities);
+      const stray = undeclared(capabilities);
+      if (stray.length > 0) {
+        throw new Error(`keys the schema does not name: ${stray.join(", ")}`);
+      }
+      if (!isDeepStrictEqual(parsed, capabilities)) {
+        throw new Error(`the client reads ${JSON.stringify(capabilities)} as ${JSON.stringify(parsed)}`);
+      }
+    }
+    console.log(`ok   ${name} (${all.length} capabilities parsed unchanged)`);
+  } catch (err) {
+    failed++;
+    console.error(`FAIL ${name}: ${err.message}`);
   }
 }
 process.exit(failed === 0 ? 0 : 1);

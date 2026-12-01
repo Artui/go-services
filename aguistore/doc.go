@@ -40,6 +40,18 @@
 //	runs, _ := live.Handler(agent)
 //	threads := aguistore.Handler(store, userID, aguistore.WithRuns(live))
 //
+// Under WithRuns a waiting thread's row also names the run_id to resume.
+// Directory lists the agents a user may reach at GET agents/, with the
+// capabilities each declares, and merges their threads into one inbox at GET
+// inbox/, newest first. Mount it once; each DirectoryAgent's ThreadsURL is
+// where its Handler is mounted, and Resumable says its Endpoint is a
+// Runs.Handler:
+//
+//	home, _ := aguistore.Directory(aguistore.DirectoryAgent{ID: "support",
+//		Endpoint: "/agent/", ThreadsURL: "/threads/", Resumable: true,
+//		Store: store, UserID: userID})
+//	mux.Handle("/home/", home)
+//
 // ADKMemory is ADK's long-term memory in a third table, for aguiadk's
 // WithMemory: load_memory and preload_memory then recall a user's earlier
 // threads, from the same database. Open the stores with WithMemory naming it,

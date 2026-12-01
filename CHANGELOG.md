@@ -716,8 +716,9 @@ kernel v0.7.2, aguix v0.7.0, adkx v0.2.0.
     out. Where the store's run status names a run, that decides, since the
     inbox advertises it: a resume cut off before it ran a call parks the old
     interrupts again under its own run id, while its log records it failed.
-    Otherwise the thread's log decides. Otherwise it starts the run, and that run's RUN_STARTED, live
-    and logged, carries `parentRunId: <run_id>`.
+    Otherwise the thread's log decides. A resume that passes starts the run,
+    and that run's RUN_STARTED, live and logged, carries `parentRunId:
+    <run_id>`.
   - `aguistore.WithMaxBodyBytes` caps the input the gate reads, and is handed
     on to aguix.
   - What it does not do: the claim is held by the process serving the run, so a
@@ -747,7 +748,10 @@ kernel v0.7.2, aguix v0.7.0, adkx v0.2.0.
   run status names, read from the existing `aguistore_runs.run_id` column, so
   the schema does not change.
 - **`scripts/agui-wire/verify-transcripts.mjs` reads `aguistore`'s recorded
-  replays too**, and checks each against the live run it replays.
+  replays too**, and checks each against the live run it replays. It also
+  parses the capabilities `GET agents/` answers through `@ag-ui/core`'s
+  `AgentCapabilitiesSchema`, and fails on a type it rejects or a key it does
+  not name.
 
 ## [0.7.2] - 2026-12-01
 
