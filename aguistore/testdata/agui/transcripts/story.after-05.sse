@@ -1,0 +1,71 @@
+data: {"type":"RUN_STARTED","threadId":"th1","runId":"r1","input":{"context":[],"messages":[{"id":"u1","role":"user","content":"hello"}],"runId":"r1","threadId":"th1","tools":[]}}
+
+data: {"messages":[{"content":"hello","id":"u1","role":"user"},{"content":"thinking","id":"rm1","role":"reasoning"}],"type":"MESSAGES_SNAPSHOT"}
+
+data: {"type":"REASONING_START","messageId":"rs1"}
+
+id: 6
+data: {"type":"REASONING_END","messageId":"rs1"}
+
+id: 7
+data: {"type":"TEXT_MESSAGE_START","messageId":"m1","role":"assistant"}
+
+id: 8
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m1","delta":"Looking "}
+
+id: 9
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m1","delta":"it up."}
+
+id: 10
+data: {"type":"TEXT_MESSAGE_END","messageId":"m1"}
+
+id: 11
+data: {"type":"TOOL_CALL_START","toolCallId":"c1","toolCallName":"lookup","parentMessageId":"m1"}
+
+id: 12
+data: {"type":"TOOL_CALL_ARGS","delta":"{\"q\":","toolCallId":"c1"}
+
+id: 13
+data: {"type":"TOOL_CALL_ARGS","delta":"\"x\"}","toolCallId":"c1"}
+
+id: 14
+data: {"type":"TOOL_CALL_END","toolCallId":"c1"}
+
+id: 15
+data: {"type":"TOOL_CALL_RESULT","messageId":"t1","role":"tool","toolCallId":"c1","content":"found"}
+
+id: 16
+data: {"type":"TOOL_CALL_START","toolCallId":"c2","toolCallName":"fetch"}
+
+id: 17
+data: {"type":"TOOL_CALL_ARGS","delta":"{}","toolCallId":"c2"}
+
+id: 18
+data: {"type":"TOOL_CALL_END","toolCallId":"c2"}
+
+id: 19
+data: {"type":"SUBAGENT_STARTED","name":"helper","subagentRunId":"sa1","parentToolCallId":"c1"}
+
+id: 20
+data: {"type":"TEXT_MESSAGE_START","messageId":"m2","role":"assistant","subagentRunId":"sa1"}
+
+id: 21
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m2","delta":"sub","subagentRunId":"sa1"}
+
+id: 22
+data: {"type":"TEXT_MESSAGE_END","messageId":"m2","subagentRunId":"sa1"}
+
+id: 23
+data: {"type":"SUBAGENT_FINISHED","subagentRunId":"sa1"}
+
+id: 24
+data: {"type":"TEXT_MESSAGE_START","messageId":"m3","role":"assistant"}
+
+id: 25
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m3","delta":"Done."}
+
+id: 26
+data: {"type":"TEXT_MESSAGE_END","messageId":"m3"}
+
+id: 27
+data: {"type":"RUN_FINISHED","threadId":"th1","runId":"r1"}

@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -113,6 +115,11 @@ func replaysFromAnyPoint(t *testing.T, s logStore) {
 		t.Fatalf("%+v", page)
 	}
 	golden(t, "story.live.sse", live)
+	// Every cut, each checked by verify-transcripts.mjs against the live run.
+	for after := int64(0); after <= 28; after++ {
+		golden(t, fmt.Sprintf("story.after-%02d.sse", after), r.replay(t, "alice", "th1", after))
+	}
+	golden(t, "story.past-end.sse", r.replay(t, "alice", "th1", 99))
 	for _, c := range []struct {
 		name  string
 		after int64
@@ -128,7 +135,6 @@ func replaysFromAnyPoint(t *testing.T, s logStore) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			body := r.replay(t, "alice", "th1", c.after)
-			golden(t, "story."+c.name+".sse", body)
 			got := types(body)
 			want := slices.Concat([]string{"RUN_STARTED", "MESSAGES_SNAPSHOT"}, c.head)
 			if !slices.Equal(got[:len(want)], want) {
@@ -226,6 +232,28 @@ func TestARunTheClientLeftReplaysAsInterrupted(t *testing.T) {
 		if last != "RUN_ERROR" || !strings.Contains(body, `"code":"interrupted"`) {
 			t.Errorf("after %d ends on %s:\n%s", after, last, body)
 		}
+	}
+}
+
+func TestARunWhoseAgentPanickedReplaysAsInterrupted(t *testing.T) {
+	r := newRig(t, NewMemory(), aguix.AgentFunc(func(_ context.Context, _ aguix.RunInput, out *aguix.Stream) error {
+		for _, ev := range halfSaid {
+			_ = out.Emit(ev)
+		}
+		panic("the agent broke")
+	}))
+	// net/http recovers the panic and drops the connection; aguix's finish hook still runs.
+	req, _ := http.NewRequest(http.MethodPost, r.server.URL+"/agent/", strings.NewReader(runInput("th1", "r1", askHello)))
+	req.Header.Set("X-User", "alice")
+	if resp, err := r.server.Client().Do(req); err == nil {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}
+	page := await(t, r.store, "alice", "th1")
+	body := r.replay(t, "alice", "th1", 0)
+	if page.Status != StatusFailed || page.Reason != "interrupted" || !strings.HasSuffix(strings.TrimSpace(body),
+		`data: {"code":"interrupted","message":"the run ended without finishing","type":"RUN_ERROR"}`) {
+		t.Errorf("%+v\n%s", page, body)
 	}
 }
 
