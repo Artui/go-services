@@ -206,3 +206,12 @@ func TestAWatchSetToNothingOrLessKeepsTheDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestAWatchWithANegativeHeartbeatSendsNone(t *testing.T) {
+	srv := serve(t, mount(seeded(t), WithWatch(time.Hour, -time.Second, 50*time.Millisecond)))
+	_, body := watching(t, srv, "alice")
+	rest, err := io.ReadAll(body)
+	if err != nil || strings.Contains(string(rest), "heartbeat") {
+		t.Errorf("%q %v", rest, err)
+	}
+}

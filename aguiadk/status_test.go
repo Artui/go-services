@@ -311,3 +311,19 @@ func TestAResumeWithOneAnswerNotWaitedOnIsRefused(t *testing.T) {
 		t.Errorf("%v %v\n%s", s.errs, a.ran(), s.body)
 	}
 }
+
+func TestAResumeOfAnIdleThreadThatStillListsItsInterruptsIsRefused(t *testing.T) {
+	a := newArchive(t)
+	store := newRunMem()
+	llm := &scriptLLM{steps: []step{{calls: []*genai.FunctionCall{discardCall("c1", 7)}}}}
+	approval := NewApproval(a.entries)
+	bridge := mustNew(t, librarian(t, llm, approval.Gate(a.ts)), WithApproval(approval), WithThreadStore(store))
+	serve(t, bridge, input("run-pause", text("user", "Discard book 7.")))
+	row := store.status["thread-1"]
+	row.status = "idle"
+	store.status["thread-1"] = row
+	s := serve(t, bridge, approve("run-b"))
+	if len(s.errs) != 1 || !errors.Is(s.errs[0], errResumeTaken) || len(a.ran()) != 0 {
+		t.Errorf("%v %v\n%s", s.errs, a.ran(), s.body)
+	}
+}

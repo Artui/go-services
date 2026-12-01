@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"google.golang.org/adk/v2/memory"
 	"google.golang.org/adk/v2/session"
@@ -23,10 +24,10 @@ import (
 // client that leaves after the save; an add that fails fails the run, with the
 // thread already saved. A service keyed by session, as ADK's in-memory one and
 // aguistore's ADKMemory are, keeps one copy per thread, the latest, filed under
-// AppName. New refuses a nil service.
+// AppName. New refuses a nil service, a nil pointer in the interface included.
 func WithMemory(svc memory.Service) Option {
 	return func(b *bridge) {
-		if svc == nil {
+		if v := reflect.ValueOf(svc); svc == nil || (v.Kind() == reflect.Pointer && v.IsNil()) {
 			b.optErr = errors.New("aguiadk: WithMemory needs a memory service")
 			return
 		}

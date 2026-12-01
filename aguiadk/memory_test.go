@@ -219,9 +219,11 @@ func (l *lostSession) Get(ctx context.Context, req *session.GetRequest) (*sessio
 }
 
 func TestWithMemoryRefusesNil(t *testing.T) {
-	if _, err := New(rememberer(t, &scriptLLM{}), asUser("ada"), WithMemory(nil)); err == nil ||
-		!strings.Contains(err.Error(), "WithMemory needs a memory service") {
-		t.Errorf("New took a nil memory service: %v", err)
+	for name, svc := range map[string]memory.Service{"nil": nil, "a nil pointer": (*recordingMemory)(nil)} {
+		if _, err := New(rememberer(t, &scriptLLM{}), asUser("ada"), WithMemory(svc)); err == nil ||
+			!strings.Contains(err.Error(), "WithMemory needs a memory service") {
+			t.Errorf("New took %s as a memory service: %v", name, err)
+		}
 	}
 }
 
