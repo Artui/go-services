@@ -116,7 +116,7 @@ func (s *SQL) SaveThread(ctx context.Context, userID, threadID string, messages 
 // ListThreads returns the user's threads, newest first.
 func (s *SQL) ListThreads(ctx context.Context, userID string, limit int) ([]Thread, error) {
 	rows, err := s.db.QueryContext(ctx, s.q(`SELECT t.thread_id, t.title, t.preview, t.updated_at,
-		COALESCE(r.status, ''), COALESCE(r.reason, ''), COALESCE(r.interrupts, ''), r.last_read_at
+		COALESCE(r.run_id, ''), COALESCE(r.status, ''), COALESCE(r.reason, ''), COALESCE(r.interrupts, ''), r.last_read_at
 		FROM aguistore_threads t LEFT JOIN aguistore_runs r ON r.user_id = t.user_id AND r.thread_id = t.thread_id
 		WHERE t.user_id = ? ORDER BY t.updated_at DESC, t.thread_id LIMIT ?`), userID, max(limit, 0))
 	if err != nil {
@@ -131,7 +131,7 @@ func (s *SQL) ListThreads(ctx context.Context, userID string, limit int) ([]Thre
 			interrupts string
 			read       sql.NullInt64
 		)
-		if err := rows.Scan(&t.ID, &t.Title, &t.Preview, &at, &t.Status, &t.Reason, &interrupts, &read); err != nil {
+		if err := rows.Scan(&t.ID, &t.Title, &t.Preview, &at, &t.RunID, &t.Status, &t.Reason, &interrupts, &read); err != nil {
 			return nil, fmt.Errorf("aguistore: listing threads: %w", err)
 		}
 		t.UpdatedAt = time.UnixMicro(at).UTC()
@@ -147,6 +147,20 @@ func (s *SQL) ListThreads(ctx context.Context, userID string, limit int) ([]Thre
 		return nil, fmt.Errorf("aguistore: listing threads: %w", err)
 	}
 	return out, nil
+}
+
+// runRow reads the thread's run row.
+func (s *SQL) runRow(ctx context.Context, userID, threadID string) (string, string, []byte, bool, error) {
+	var runID, status, interrupts string
+	err := s.db.QueryRowContext(ctx, s.q(`SELECT run_id, status, interrupts FROM aguistore_runs
+		WHERE user_id = ? AND thread_id = ?`), userID, threadID).Scan(&runID, &status, &interrupts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil, false, nil
+	}
+	if err != nil {
+		return "", "", nil, false, fmt.Errorf("aguistore: reading the run: %w", err)
+	}
+	return runID, status, []byte(interrupts), true, nil
 }
 
 // RenameThread sets the thread's title. An update that touched no row is

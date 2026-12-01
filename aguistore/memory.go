@@ -87,7 +87,7 @@ func (s *Memory) ListThreads(_ context.Context, userID string, limit int) ([]Thr
 	for id, t := range s.threads[userID] {
 		row := t.Thread
 		if run := s.runs[userID][id]; run != nil {
-			row.Status, row.Reason, row.LastReadAt = run.status, run.reason, run.lastRead
+			row.RunID, row.Status, row.Reason, row.LastReadAt = run.runID, run.status, run.reason, run.lastRead
 			row.Interrupts = slices.Clone(run.interrupts)
 		}
 		out = append(out, row)
@@ -165,6 +165,17 @@ func (s *Memory) MarkRead(_ context.Context, userID, threadID string) error {
 	}
 	s.run(userID, threadID).lastRead = s.cfg.now()
 	return nil
+}
+
+// runRow reads the thread's run row.
+func (s *Memory) runRow(_ context.Context, userID, threadID string) (string, string, []byte, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	run, ok := s.runs[userID][threadID]
+	if !ok {
+		return "", "", nil, false, nil
+	}
+	return run.runID, run.status, slices.Clone(run.interrupts), true, nil
 }
 
 // run returns the thread's run row, creating an idle one; s.mu is held.

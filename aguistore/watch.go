@@ -11,6 +11,17 @@ import (
 // watch's duration passes. A store error ends it quietly, as a dropped
 // connection would, for the client to reconnect.
 func (h *handler) watch(w http.ResponseWriter, f http.Flusher, r *http.Request, user string, limit int, body []byte, etag string) {
+	h.stream(w, f, r, body, etag, func() ([]byte, string, error) { return h.listing(r.Context(), user, limit) })
+}
+
+// watchTiming is how often a watch reads its list, how long it stays quiet
+// before a heartbeat comment, and how long it lasts.
+type watchTiming struct {
+	poll, heartbeat, watchFor time.Duration
+}
+
+// stream sends body, then each list next reads that differs from the last sent.
+func (h watchTiming) stream(w http.ResponseWriter, f http.Flusher, r *http.Request, body []byte, etag string, next func() ([]byte, string, error)) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -55,7 +66,7 @@ func (h *handler) watch(w http.ResponseWriter, f http.Flusher, r *http.Request, 
 			hush()
 		case <-poll.C:
 			var err error
-			if body, etag, err = h.listing(r.Context(), user, limit); err != nil {
+			if body, etag, err = next(); err != nil {
 				return
 			}
 		}

@@ -18,9 +18,10 @@ type Thread struct {
 	Preview   string
 	UpdatedAt time.Time
 
-	// The run status a RunStore keeps: Status is empty when no run has
-	// started, Interrupts are a waiting run's as RUN_FINISHED sent them, and
-	// LastReadAt is zero until MarkRead.
+	// The run status a RunStore keeps: RunID and Status are empty when no run
+	// has started, Interrupts are a waiting run's as RUN_FINISHED sent them,
+	// and LastReadAt is zero until MarkRead.
+	RunID      string
 	Status     string
 	Reason     string
 	Interrupts json.RawMessage
