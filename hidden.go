@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -33,7 +34,8 @@ const fieldTag = "services"
 // omitted or unexported one) has nothing to mark, so a tag on it is refused
 // rather than silently doing nothing. A type that declares its own schema is
 // not descended into, for the reason collectSchemaOverrides gives; a struct
-// embedding one declares through it too, since the method is promoted.
+// embedding one declares through it too, since the method is promoted. The
+// exception is Optional[T], the kernel's own wrapper, whose schema is T's.
 func applyFieldTags(
 	t reflect.Type,
 	s *jsonschema.Schema,
@@ -42,7 +44,14 @@ func applyFieldTags(
 	for s != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if s == nil || overrides[t] != nil {
+	if s == nil {
+		return nil
+	}
+	if t.Implements(optionalValueType) {
+		// Optional declares jsonschema.For[T](nil), which applies no overrides.
+		return applyFieldTags(reflect.Zero(t).Interface().(optionalValue).valueType(), s, nil)
+	}
+	if overrides[t] != nil {
 		return nil
 	}
 	switch t.Kind() {
@@ -61,7 +70,19 @@ func applyStructTags(
 	s *jsonschema.Schema,
 	overrides map[reflect.Type]*jsonschema.Schema,
 ) error {
+	// Fields promoted from an embedded declaring type belong to its declaration,
+	// as in jsonschema-go's own walk (reached when two such types make the
+	// promoted method ambiguous, so the outer struct does not declare).
+	var declared [][]int
 	for _, f := range reflect.VisibleFields(t) {
+		if slices.ContainsFunc(declared, func(p []int) bool {
+			return len(f.Index) > len(p) && slices.Equal(f.Index[:len(p)], p)
+		}) {
+			continue
+		}
+		if f.Anonymous && overrides[f.Type] != nil {
+			declared = append(declared, f.Index)
+		}
 		prop := s.Properties[jsonName(f)]
 		if tag, ok := f.Tag.Lookup(fieldTag); ok {
 			if err := applyTag(t, f, tag, prop); err != nil {
@@ -86,8 +107,8 @@ func applyTag(t reflect.Type, f reflect.StructField, tag string, prop *jsonschem
 		return fmt.Errorf("%s.%s: %s tag %q on a field the schema has no property for "+
 			"(unexported, or omitted with json:\"-\")", t, f.Name, fieldTag, tag)
 	}
-	// A declared schema is cloned per use; copying Extra keeps a write here off
-	// every other field of the same type even if a clone ever shares the map.
+	// jsonschema-go's CloneSchemas shares Extra across every use of a declared
+	// schema, so writing into it would mark each other field of the same type.
 	extra := maps.Clone(prop.Extra)
 	if extra == nil {
 		extra = map[string]any{}

@@ -85,8 +85,7 @@ disagree with it.
 
 A field tagged `services:"hidden"` is marked `x-hidden: true` in that schema
 (`services.HiddenKeyword`). It is still offered to the model, required and
-validated like any other; only a readable view, such as the tool card an
-`aguiadk.ToolCatalog` row describes, leaves it out.
+validated like any other; a readable view can leave it out.
 
 ## Serving it
 

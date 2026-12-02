@@ -79,6 +79,7 @@ func TestHiddenReachesNestedFields(t *testing.T) {
 	}
 	type in struct {
 		Lines  []line           `json:"lines"`
+		Pair   [2]line          `json:"pair"`
 		ByName map[string]*line `json:"by_name"`
 		One    *line            `json:"one"`
 	}
@@ -88,6 +89,7 @@ func TestHiddenReachesNestedFields(t *testing.T) {
 	}
 	for name, got := range map[string]*jsonschema.Schema{
 		"slice": s.Properties["lines"].Items,
+		"array": s.Properties["pair"].Items,
 		"map":   s.Properties["by_name"].AdditionalProperties,
 		"ptr":   s.Properties["one"],
 	} {
@@ -210,6 +212,17 @@ func TestFieldTagErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("an unexported field beside an exported one of its JSON name", func(t *testing.T) {
+		type in struct {
+			Note string `json:"note"`
+			note string `services:"hidden"` //nolint:unused // the tag is the point
+		}
+		_, err := reflectSchema(reflect.TypeFor[in]())
+		if err == nil || !strings.Contains(err.Error(), "in.note:") {
+			t.Errorf("want the unexported field refused, not Note marked; got %v", err)
+		}
+	})
+
 	t.Run("nested, through Register", func(t *testing.T) {
 		type inner struct {
 			X string `json:"x" services:"hidden,loud"`
@@ -242,5 +255,63 @@ func TestJSONNameFollowsEncodingJSON(t *testing.T) {
 		if got := jsonName(typ.Field(i)); got != w {
 			t.Errorf("field %d: got %q, want %q", i, got, w)
 		}
+	}
+}
+
+type DeclA struct {
+	X string `json:"x" services:"hidden"`
+}
+
+func (DeclA) JSONSchema() (*jsonschema.Schema, error) {
+	return &jsonschema.Schema{Type: "object", Properties: map[string]*jsonschema.Schema{
+		"x": {Type: "string"},
+	}}, nil
+}
+
+type DeclB struct {
+	Y string `json:"y" services:"hidden"`
+}
+
+func (DeclB) JSONSchema() (*jsonschema.Schema, error) {
+	return &jsonschema.Schema{Type: "object", Properties: map[string]*jsonschema.Schema{
+		"z": {Type: "string"},
+	}}, nil
+}
+
+// Two embedded declarations make JSONSchema ambiguous, so the outer struct does
+// not declare and jsonschema-go merges each declaration's properties instead.
+func TestFieldsPromotedFromAnEmbeddedDeclarationAreLeftToIt(t *testing.T) {
+	type both struct { // exported, so the kernel collects their declarations
+		DeclA
+		DeclB
+	}
+	s, err := reflectSchema(reflect.TypeFor[both]())
+	if err != nil {
+		t.Fatalf("a tag inside an embedded declaration was read: %v", err)
+	}
+	if hiddenOf(s.Properties["x"]) || s.Properties["z"] == nil {
+		t.Errorf("want the declarations' properties, unmarked; got %+v", s.Properties)
+	}
+}
+
+func TestHiddenReachesInsideOptional(t *testing.T) {
+	type addr struct {
+		Street string `json:"street"`
+		Secret string `json:"secret" services:"hidden"`
+	}
+	type in struct {
+		A Optional[addr]   `json:"a,omitzero"`
+		B Optional[string] `json:"b,omitzero" services:"hidden"`
+	}
+	s, err := reflectSchema(reflect.TypeFor[in]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := s.Properties["a"]
+	if !hiddenOf(a.Properties["secret"]) || hiddenOf(a.Properties["street"]) {
+		t.Errorf("want only a.secret hidden, got %+v", a.Properties)
+	}
+	if !hiddenOf(s.Properties["b"]) {
+		t.Error("a tag on the Optional field itself was not applied")
 	}
 }

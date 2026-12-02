@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"reflect"
 
 	"github.com/google/jsonschema-go/jsonschema"
 )
@@ -61,6 +62,14 @@ func (o *Optional[T]) UnmarshalJSON(b []byte) error {
 
 // MarshalJSON writes the value, so an Optional is invisible on the way out.
 func (o Optional[T]) MarshalJSON() ([]byte, error) { return json.Marshal(o.value) }
+
+// valueType lets a services struct tag inside T reach T's schema, which is
+// Optional's own.
+func (Optional[T]) valueType() reflect.Type { return reflect.TypeFor[T]() }
+
+type optionalValue interface{ valueType() reflect.Type }
+
+var optionalValueType = reflect.TypeFor[optionalValue]()
 
 // JSONSchema implements SchemaFor.
 //
