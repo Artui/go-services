@@ -83,6 +83,11 @@ fields are rejected. Both facts come from the reflected schema, which is also
 the schema an MCP tool advertises -- there is no second schema that could
 disagree with it.
 
+A field tagged `services:"hidden"` is marked `x-hidden: true` in that schema
+(`services.HiddenKeyword`). It is still offered to the model, required and
+validated like any other; only a readable view, such as the tool card an
+`aguiadk.ToolCatalog` row describes, leaves it out.
+
 ## Serving it
 
 The same registry, mounted three ways. Each adapter is its own module, so you

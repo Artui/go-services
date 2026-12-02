@@ -47,6 +47,9 @@ func reflectSchema(t reflect.Type) (*jsonschema.Schema, error) {
 	if err != nil {
 		return nil, fmt.Errorf("deriving schema for %s: %w", t, err)
 	}
+	if err := applyFieldTags(t, s, overrides); err != nil {
+		return nil, fmt.Errorf("deriving schema for %s: %w", t, err)
+	}
 	return s, nil
 }
 
