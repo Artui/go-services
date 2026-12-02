@@ -812,6 +812,26 @@ other, so neither floor rises.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
+### Added
+
+- **A field can be marked hidden: `services:"hidden"`.** The kernel's schema
+  reflection writes `x-hidden: true` (`HiddenKeyword`) into the property of a
+  field carrying that struct tag, at any depth: through slices, arrays, maps,
+  pointers, promoted fields and `Optional[T]`'s `T`, but not inside any other
+  type that declares its own schema through `SchemaFor`. The mark is
+  presentation only: the property stays in the schema an adapter offers the
+  model, keeps its required-ness and is validated and decoded as before, so a
+  readable view can leave it out while a raw view and the model still see it. It
+  is the keyword django-spec-agents stamps for
+  `Field(json_schema_extra={"x-hidden": True})`. The tag is the kernel's own
+  because `jsonschema` is taken: jsonschema-go reads its whole value as the
+  description and refuses one beginning `WORD=`. Registration refuses an unknown
+  option and a tag on a field the schema has no property for (an unexported
+  field, or one omitted with `json:"-"`), rather than letting the tag do
+  nothing.
+
 ## [0.7.2] - 2026-12-01
 
 ### Added
