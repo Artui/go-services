@@ -834,6 +834,10 @@ floors: kernel v0.8.0; aguix v0.7.0 and adkx v0.2.0, unchanged.
   (django-spec-agents 0.33.0) is projected and compared row for row. No web
   component release reads `arguments` yet (0.19.0 does not); its parser drops
   the key, so it is inert until one does.
+- **A tool name that starts with a non-ASCII letter gets a readable summary.**
+  The made-up summary upper-cased the first byte, not the first letter, so
+  `élan_vital` became an invalid string; it is now `Élan vital`, as in
+  django-spec-agents.
 
 ## [Unreleased]
 

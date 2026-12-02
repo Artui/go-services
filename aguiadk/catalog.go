@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	services "github.com/Artui/go-services"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -50,8 +51,16 @@ type choice struct {
 // x-hidden (services.HiddenKeyword, which a `services:"hidden"` field carries)
 // so a readable tool card leaves the argument out. A $ref and a nullable union
 // are read through. A property with nothing to say is left out, and a row with
-// no such property has no arguments key. The model's own schema is untouched. It names every operation the agent can run, so mount it
-// behind the same authentication as the agent's endpoint.
+// no such property has no arguments key. The model's own schema is untouched.
+//
+// The projection matches the Python one on what either side emits; it can
+// differ only on input neither writes: a list or object const (Go spells it
+// [1 2] where Python spells it [1, 2]), a number spelled 1.0 or 1e16, a
+// non-ASCII const in a quoted title, and an empty title or format, which Go
+// leaves out. Keys come out sorted, not in the schema's order.
+//
+// It names every operation the agent can run, so mount it behind the same
+// authentication as the agent's endpoint.
 func ToolCatalog(entries []services.Entry) http.Handler {
 	rows := make([]catalogEntry, 0, len(entries))
 	for _, e := range entries {
@@ -85,7 +94,8 @@ func prettify(name string) string {
 	if text == "" {
 		return ""
 	}
-	return strings.ToUpper(text[:1]) + text[1:]
+	first, size := utf8.DecodeRuneInString(text)
+	return string(unicode.ToUpper(first)) + text[size:]
 }
 
 func projectArguments(input *jsonschema.Schema) map[string]argument {

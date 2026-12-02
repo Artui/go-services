@@ -121,6 +121,19 @@ func TestProjectEdges(t *testing.T) {
 			want: argument{Title: "When it is due"}, ok: true,
 		},
 		"a missing $def": {prop: &jsonschema.Schema{Ref: "#/$defs/Gone"}},
+		"a missing $def hides what sits beside the $ref": {
+			prop: &jsonschema.Schema{Ref: "#/$defs/Gone", Format: "date"},
+		},
+		"a nil union branch": {prop: &jsonschema.Schema{AnyOf: []*jsonschema.Schema{nil}}},
+		"a null const is a choice": {
+			prop: &jsonschema.Schema{OneOf: []*jsonschema.Schema{
+				{Const: ptr(nil), Title: "Nobody"}, {Const: ptr("a"), Title: "A"},
+			}},
+			want: argument{OneOf: []choice{
+				{Const: nil, Title: str("Nobody")}, {Const: "a", Title: str("A")},
+			}},
+			ok: true,
+		},
 		"a $ref with labels": {
 			prop: &jsonschema.Schema{Ref: "#/$defs/Level"},
 			defs: map[string]*jsonschema.Schema{"Level": {OneOf: []*jsonschema.Schema{
@@ -171,6 +184,15 @@ func TestProjectArgumentsSkipsANilSchema(t *testing.T) {
 	in := &jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"gone": nil}}
 	if got := projectArguments(in); got != nil {
 		t.Errorf("nil property: %v", got)
+	}
+}
+
+func TestPrettifyUpperCasesTheFirstRune(t *testing.T) {
+	if got := prettify("élan_vital"); got != "Élan vital" {
+		t.Errorf("prettify = %q", got)
+	}
+	if _, ok := project("élan_vital", &jsonschema.Schema{Title: "Élan vital"}, nil); ok {
+		t.Error("a title that only repeats a non-ASCII key was kept")
 	}
 }
 
