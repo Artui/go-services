@@ -32,7 +32,7 @@ replace github.com/Artui/go-services/aguiadk => ../aguiadk
 replace github.com/Artui/go-services/aguistore => ../aguistore
 
 require (
-	github.com/Artui/go-services v0.7.2
+	github.com/Artui/go-services v0.8.0
 	github.com/Artui/go-services/adkx v0.2.0
 	github.com/Artui/go-services/aguiadk v0.0.0-00010101000000-000000000000
 	github.com/Artui/go-services/aguistore v0.0.0-00010101000000-000000000000
