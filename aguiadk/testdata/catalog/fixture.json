@@ -1,0 +1,248 @@
+[
+  {
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "assignee": {
+          "nullable": true,
+          "type": "string"
+        },
+        "colour": {
+          "oneOf": [
+            {
+              "const": "red",
+              "title": "RED"
+            },
+            {
+              "const": "blue",
+              "title": "BLUE"
+            }
+          ],
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "due_date": {
+          "format": "date",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note text",
+          "type": "string",
+          "x-hidden": true
+        },
+        "plain_title": {
+          "title": "Plain title",
+          "type": "string"
+        },
+        "priority": {
+          "oneOf": [
+            {
+              "const": "low",
+              "title": "low"
+            },
+            {
+              "const": "high",
+              "title": "high"
+            }
+          ],
+          "type": "string"
+        },
+        "reviewed_at": {
+          "format": "date-time",
+          "nullable": true,
+          "type": "string"
+        },
+        "secret": {
+          "type": "string",
+          "x-hidden": true
+        },
+        "status": {
+          "oneOf": [
+            {
+              "const": "open",
+              "title": "Open"
+            },
+            {
+              "const": "done",
+              "title": "Done"
+            }
+          ],
+          "type": "string"
+        },
+        "title": {
+          "title": "Ticket title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "due_date",
+        "status",
+        "priority",
+        "note",
+        "secret",
+        "colour"
+      ],
+      "type": "object",
+      "x-category": "other",
+      "x-summary": "File a ticket"
+    },
+    "row": {
+      "arguments": {
+        "colour": {
+          "oneOf": [
+            {
+              "const": "red",
+              "title": "RED"
+            },
+            {
+              "const": "blue",
+              "title": "BLUE"
+            }
+          ]
+        },
+        "due_date": {
+          "format": "date"
+        },
+        "note": {
+          "title": "Note text",
+          "x-hidden": true
+        },
+        "reviewed_at": {
+          "format": "date-time"
+        },
+        "secret": {
+          "x-hidden": true
+        },
+        "status": {
+          "oneOf": [
+            {
+              "const": "open",
+              "title": "Open"
+            },
+            {
+              "const": "done",
+              "title": "Done"
+            }
+          ]
+        },
+        "title": {
+          "title": "Ticket title"
+        }
+      },
+      "description": "File a ticket.",
+      "name": "file_ticket",
+      "summary": "File a ticket"
+    }
+  },
+  {
+    "input": {
+      "$defs": {
+        "Labelled": {
+          "enum": [
+            1,
+            2
+          ],
+          "title": "Labelled",
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "hidden_when": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hidden When",
+          "x-hidden": true
+        },
+        "kind": {
+          "default": "a",
+          "enum": [
+            "a",
+            "b"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/Labelled"
+        },
+        "maybe_level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Labelled"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "named": {
+          "default": "",
+          "title": "Display name",
+          "type": "string"
+        },
+        "when": {
+          "format": "date",
+          "title": "When",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "level"
+      ],
+      "title": "schedule",
+      "type": "object",
+      "x-category": "other"
+    },
+    "row": {
+      "arguments": {
+        "hidden_when": {
+          "format": "date",
+          "x-hidden": true
+        },
+        "named": {
+          "title": "Display name"
+        },
+        "when": {
+          "format": "date"
+        }
+      },
+      "description": "Schedule something, through pydantic's own schema.",
+      "name": "schedule",
+      "summary": "Schedule"
+    }
+  },
+  {
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object",
+      "x-category": "other"
+    },
+    "row": {
+      "description": "Answer a ping.",
+      "name": "ping",
+      "summary": "Ping"
+    }
+  }
+]
