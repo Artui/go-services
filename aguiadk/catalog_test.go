@@ -143,7 +143,7 @@ func TestProjectEdges(t *testing.T) {
 			prop: &jsonschema.Schema{OneOf: []*jsonschema.Schema{
 				{Const: ptr(true), Title: "True"}, {Const: ptr(false), Title: "false"},
 				{Const: ptr(nil), Title: "None"}, {Const: ptr(1.5), Title: "1.5"},
-				{Const: ptr("x"), Title: `"x"`}, {Type: "string"},
+				{Const: ptr("x"), Title: `"x"`}, {Type: "string"}, nil,
 			}},
 		},
 		"a truthy non-bool hidden mark": {
