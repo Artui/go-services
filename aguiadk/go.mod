@@ -4,7 +4,7 @@ go 1.26.10
 
 require (
 	github.com/Artui/go-services v0.8.0
-	github.com/Artui/go-services/adkx v0.2.0
+	github.com/Artui/go-services/adkx v0.2.1
 	github.com/Artui/go-services/aguix v0.7.0
 	github.com/google/jsonschema-go v0.4.3
 	google.golang.org/adk/v2 v2.8.0
@@ -48,9 +48,9 @@ require (
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/net v0.61.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	google.golang.org/api v0.310.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261019180522-ce908d29299b // indirect
