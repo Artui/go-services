@@ -27,7 +27,15 @@ func waitingIn(t *testing.T, s RunStore, thread, run string) {
 	if _, _, err := s.StartRun(ctx, "alice", thread, run, nil); err != nil {
 		t.Fatal(err)
 	}
-	must(t, s.FinishRun(ctx, "alice", thread, run, StatusWaiting, "", json.RawMessage(`[{"id":"int-`+run+`"}]`)))
+	must(t, s.FinishRun(ctx, "alice", thread, run, StatusWaiting, "", json.RawMessage(approvalFor(run))))
+}
+
+// approvalFor is the interrupt aguiadk's Approval parks for call tc-<run>, as interruptFor builds it.
+func approvalFor(run string) string {
+	return `[{"id":"int-tc-` + run + `","reason":"tool_call","message":"Approve refund({})?",` +
+		`"toolCallId":"tc-` + run + `",` +
+		`"responseSchema":{"properties":{"approved":{"type":"boolean"},"editedArgs":{"type":"object"}},"required":["approved"],"type":"object"},` +
+		`"metadata":{"destructive":false,"kind":"approval"}}]`
 }
 
 // clockAt returns a clock fixed at minute past the epoch hour.
@@ -209,7 +217,7 @@ func TestTheInboxListsAWaitingRowFromEitherAgentNewestFirst(t *testing.T) {
 	if s.AgentID != "support" || s.ThreadID != "th-s" || s.Status != StatusWaiting || s.RunID == nil || *s.RunID != "r-s" {
 		t.Errorf("the support row: %s", raw)
 	}
-	if b.AgentID != "billing" || b.ThreadID != "th-b" || b.Status != StatusWaiting || string(b.Interrupts) != `[{"id":"int-r-b"}]` {
+	if b.AgentID != "billing" || b.ThreadID != "th-b" || b.Status != StatusWaiting || string(b.Interrupts) != approvalFor("r-b") {
 		t.Errorf("the billing row: %s", raw)
 	}
 	if b.RunID != nil {
