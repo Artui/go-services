@@ -53,7 +53,8 @@ function validator(file, pointer) {
 // inbox. capabilities.json is one agent's AgentCapabilities as the directory
 // entry carries it, so it is checked as that entry's `capabilities` member, not
 // as the capabilities document (capabilities.schema.json), which go-services
-// does not serve.
+// does not serve. That pointer only asks for an object: verify-transcripts.mjs
+// checks its keys against @ag-ui/core's AgentCapabilitiesSchema.
 const surfaces = {
   "agents.json": ["agents.schema.json", "/$defs/directory"],
   "inbox.json": ["agents.schema.json", "/$defs/inbox"],
