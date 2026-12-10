@@ -193,6 +193,34 @@ Nullability composes through the type parameter rather than needing a second
 flag: `Optional[string]` may be absent, and `Optional[*string]` may be absent or
 explicitly null.
 
+## The web component's server contract
+
+`@artooi/agents-web-components` owns the contract its chat speaks to a server
+over: one page per surface and a JSON Schema beside each, in its
+[`docs/contract/index.md`](https://github.com/Artui/agents-web-components/blob/main/docs/contract/index.md).
+go-services is one conforming server and django-ag-ui another; neither defines
+the contract. This is go-services' profile, by the contract's levels:
+
+| Level | Surface | Served by |
+| --- | --- | --- |
+| 0 | `run` | `aguix.Handler` over `aguiadk`'s agent, or `aguistore`'s `Runs.Handler` |
+| 1 | `threads`, with `read/` | `aguistore.Handler`; `read/` and each row's status when the store is a `RunStore` |
+| 2 | `thread-runs`: `events/`, `cancel/` | `aguistore.Handler`: `events/` when the store is a `RunLog`, `cancel/` under `WithRuns`. Not `tasks/` |
+| 3 | `attachments` | `aguistore.Attachments` |
+| -- | agents directory and inbox | `aguistore.Directory`, at `agents/` and `inbox/`; a `Resumable` agent's waiting row names the `run_id` its endpoint's `resume/<run_id>/` (`Runs.Handler`) answers in place |
+
+Not served: the `threads` surface's `children/`; the `runs` surface (its index
+and `fork/`), so `data-runs-url` stays unset; `transcribe`, `tools`, `skills`,
+every level 4 surface, and the capabilities document. A directory entry's
+`runs_url`, `tools_url`, `skills_url`, `transcribe_url`, `skill_editor_url` and
+`routines_url` are null unless the host points them at a route of its own;
+`capabilities_url` and `connectors_url` are absent, since `DirectoryAgent` has
+no field for them, so the host's own attributes stand.
+
+The bodies the `aguistore` tests record under `testdata/agui/directory/` are
+validated in CI against the schemas of the web component release that
+`scripts/agui-wire/package.json` pins, read from the installed package.
+
 ## Status
 
 Pre-1.0. The kernel and all three adapters are here; 1.0 waits on a second real
