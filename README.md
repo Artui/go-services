@@ -193,6 +193,32 @@ Nullability composes through the type parameter rather than needing a second
 flag: `Optional[string]` may be absent, and `Optional[*string]` may be absent or
 explicitly null.
 
+## The web component's server contract
+
+`@artooi/agents-web-components` owns the contract its chat speaks to a server
+over: one page per surface and a JSON Schema beside each, in its
+[`docs/contract/index.md`](https://github.com/Artui/agents-web-components/blob/main/docs/contract/index.md).
+go-services is one conforming server and django-ag-ui another; neither defines
+the contract. This is go-services' profile, by the contract's levels:
+
+| Level | Surface | Served by |
+| --- | --- | --- |
+| 0 | `run` | `aguix.Handler` over `aguiadk`'s agent, or `aguistore`'s `Runs.Handler` |
+| 1 | `threads`, with `read/` | `aguistore.Handler`; `read/` and each row's status when the store is a `RunStore` |
+| 2 | `thread-runs`: `events/`, `cancel/` | `aguistore.Handler`: `events/` when the store is a `RunLog`, `cancel/` under `WithRuns`. Not `tasks/` |
+| 2 | `runs`: `resume/` | `aguistore`'s `Runs.Handler`. Not `fork/` |
+| 3 | `attachments` | `aguistore.Attachments` |
+| -- | agents directory and inbox | `aguistore.Directory`, at `agents/` and `inbox/` |
+
+Not served: the `threads` surface's `children/`, `transcribe`, `tools`,
+`skills`, every level 4 surface, and the capabilities document. A directory
+entry's URL for one of those is null unless the host points it at a route of
+its own.
+
+The bodies the `aguistore` tests record under `testdata/agui/directory/` are
+validated in CI against the schemas of the web component release that
+`scripts/agui-wire/package.json` pins, read from the installed package.
+
 ## Status
 
 Pre-1.0. The kernel and all three adapters are here; 1.0 waits on a second real

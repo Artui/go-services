@@ -185,6 +185,11 @@ jobs:
       - name: Check the recorded runs with the pinned client
         working-directory: scripts/agui-wire
         run: node verify-transcripts.mjs
+      # The bodies aguistore's directory tests record must validate against the
+      # web component's contract schemas, from the release package.json pins.
+      - name: Check the recorded bodies against the web component's contract
+        working-directory: scripts/agui-wire
+        run: node verify-contract.mjs
 
   secrets:
     name: secret scan
