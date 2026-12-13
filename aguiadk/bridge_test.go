@@ -55,6 +55,8 @@ type scriptLLM struct {
 
 func (m *scriptLLM) Name() string { return "script" }
 
+func (*scriptLLM) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (m *scriptLLM) calls() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()

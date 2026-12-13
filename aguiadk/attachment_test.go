@@ -50,6 +50,8 @@ type contentsLLM struct {
 
 func (m *contentsLLM) Name() string { return "contents" }
 
+func (*contentsLLM) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (m *contentsLLM) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	var contents []string
 	for _, c := range req.Contents {

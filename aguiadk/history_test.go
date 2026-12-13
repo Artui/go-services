@@ -276,6 +276,8 @@ type recordingLLM struct {
 
 func (m *recordingLLM) Name() string { return "recording" }
 
+func (*recordingLLM) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (m *recordingLLM) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	var contents []string
 	for _, c := range req.Contents {

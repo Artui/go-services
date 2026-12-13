@@ -30,6 +30,8 @@ type seeing struct{ saw *[]string }
 
 func (seeing) Name() string { return "seeing" }
 
+func (seeing) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (s seeing) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	for _, p := range req.Contents[len(req.Contents)-1].Parts {
 		if p.InlineData != nil {

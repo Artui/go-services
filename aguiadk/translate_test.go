@@ -439,6 +439,8 @@ type trStreamingLLM struct {
 
 func (m *trStreamingLLM) Name() string { return "tr-streaming" }
 
+func (*trStreamingLLM) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (m *trStreamingLLM) GenerateContent(
 	_ context.Context, _ *model.LLMRequest, stream bool,
 ) iter.Seq2[*model.LLMResponse, error] {

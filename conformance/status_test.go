@@ -33,6 +33,8 @@ type retirer struct{}
 
 func (retirer) Name() string { return "retirer" }
 
+func (retirer) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (retirer) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	answered := slices.ContainsFunc(req.Contents, func(c *genai.Content) bool {
 		return slices.ContainsFunc(c.Parts, func(p *genai.Part) bool {

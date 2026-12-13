@@ -26,6 +26,8 @@ type scripted struct {
 
 func (scripted) Name() string { return "scripted" }
 
+func (scripted) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (s scripted) GenerateContent(
 	_ context.Context, req *model.LLMRequest, stream bool,
 ) iter.Seq2[*model.LLMResponse, error] {

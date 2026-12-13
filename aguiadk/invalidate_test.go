@@ -180,6 +180,8 @@ type gateLLM struct {
 
 func (m *gateLLM) Name() string { return "gate" }
 
+func (*gateLLM) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (m *gateLLM) GenerateContent(
 	ctx context.Context, _ *model.LLMRequest, _ bool,
 ) iter.Seq2[*model.LLMResponse, error] {

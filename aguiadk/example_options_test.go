@@ -27,6 +27,8 @@ type replyLLM struct {
 
 func (m *replyLLM) Name() string { return "reply" }
 
+func (*replyLLM) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (m *replyLLM) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	m.last = req
 	return func(yield func(*model.LLMResponse, error) bool) {
