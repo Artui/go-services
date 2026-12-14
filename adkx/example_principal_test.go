@@ -32,6 +32,8 @@ type bookOnce struct{}
 
 func (bookOnce) Name() string { return "book-once" }
 
+func (bookOnce) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (bookOnce) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	return func(yield func(*model.LLMResponse, error) bool) {
 		reply := genai.NewPartFromFunctionCall("book", map[string]any{"room": 7})

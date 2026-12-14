@@ -25,6 +25,8 @@ type scriptedLLM struct {
 
 func (m *scriptedLLM) Name() string { return "scripted" }
 
+func (*scriptedLLM) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (m *scriptedLLM) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	return func(yield func(*model.LLMResponse, error) bool) {
 		var frs []*genai.FunctionResponse

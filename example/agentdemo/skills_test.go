@@ -19,6 +19,8 @@ type instructed struct{ told *string }
 
 func (instructed) Name() string { return "instructed" }
 
+func (instructed) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (m instructed) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	if req.Config != nil && req.Config.SystemInstruction != nil {
 		for _, p := range req.Config.SystemInstruction.Parts {
