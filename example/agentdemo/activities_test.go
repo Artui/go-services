@@ -25,6 +25,8 @@ type byAgent struct {
 
 func (*byAgent) Name() string { return "byAgent" }
 
+func (*byAgent) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (m *byAgent) GenerateContent(
 	_ context.Context, req *model.LLMRequest, _ bool,
 ) iter.Seq2[*model.LLMResponse, error] {

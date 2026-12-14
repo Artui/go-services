@@ -31,6 +31,8 @@ type greeter struct{}
 
 func (greeter) Name() string { return "greeter" }
 
+func (greeter) Capabilities() model.Capabilities { return model.Capabilities{} }
+
 func (greeter) GenerateContent(context.Context, *model.LLMRequest, bool) iter.Seq2[*model.LLMResponse, error] {
 	return func(yield func(*model.LLMResponse, error) bool) {
 		yield(&model.LLMResponse{Content: genai.NewContentFromText("Hello.", genai.RoleModel), TurnComplete: true}, nil)

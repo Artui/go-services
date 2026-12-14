@@ -841,6 +841,13 @@ floors: kernel v0.8.0; aguix v0.7.0 and adkx v0.2.0, unchanged.
 
 ## [Unreleased]
 
+### Changed
+
+- **`adkx`, `aguiadk` and `aguistore` require ADK v2.9.0**, which adds
+  `Capabilities()` to `model.LLM`. A consumer with its own model must add the
+  method; returning `model.Capabilities{}` claims nothing. No library code
+  changed, and the Go floors stay where they are.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added
