@@ -887,7 +887,8 @@ Upgrading:
   run as `run_id`.
 
 The example's agentdemo serves its threads and the panel, and its run endpoint
-moves from `/agent` to `/agent/`.
+moves from `/agent` to `/agent/`. Its page pins the web component at 0.45.0,
+whose `agui-conformance --writes` passes the `runs` surface against it.
 
 ## [Unreleased]
 
