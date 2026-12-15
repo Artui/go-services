@@ -63,10 +63,13 @@ const html = `<!doctype html>
 <script type="module">
   // The component does NOT register itself: importing the bundle defines
   // nothing, and defineChat() is what upgrades <ag-ui-chat> from an unknown
-  // element into the chat. The /bundle entry inlines @ag-ui/client, which a
-  // browser could not resolve from bare imports on its own.
+  // element into the chat. The /bundle entry is a file set: it imports its
+  // chunks from the agents-web-components.chunks/ folder beside it, and they
+  // carry @ag-ui/client, which a browser could not resolve from bare imports.
+  // The CDN serves the folder from the same versioned URL, so one pin covers
+  // the set.
   import { defineChat } from
-    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.18.0/dist/agents-web-components.bundle.js";
+    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.43.1/dist/agents-web-components.bundle.js";
   defineChat();
 </script>
 </body>
