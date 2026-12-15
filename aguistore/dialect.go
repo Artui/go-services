@@ -100,3 +100,12 @@ func (d Dialect) upsert(keys ...string) string {
 	}
 	return " ON CONFLICT (" + strings.Join(keys, ", ") + ") DO UPDATE SET "
 }
+
+// forUpdate ends a SELECT that locks the rows it reads until its transaction
+// ends. SQLite has no such clause, and one writer at a time.
+func (d Dialect) forUpdate() string {
+	if d.name == "" {
+		return ""
+	}
+	return " FOR UPDATE"
+}

@@ -425,6 +425,9 @@ func TestARunMovedToAnotherThreadMidSaveGetsNoPoint(t *testing.T) {
 		if row := checkpoints(t, s, "alice", 1)[0]; row.ThreadID != "th2" || row.Continuable || row.Preview != "" {
 			t.Errorf("another thread's run took the point: %+v", row)
 		}
+		if n := storedMessages(t, s, "alice"); n != 0 {
+			t.Errorf("%d messages stored that no point refers to", n)
+		}
 	})
 }
 

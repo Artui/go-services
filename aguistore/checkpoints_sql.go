@@ -110,11 +110,13 @@ func (s *SQL) pointMessages(ctx context.Context, userID, threadID string) (map[s
 
 // savePoint writes the point of the run a save names, in the save's
 // transaction. The thread's row is written first, so two saves of one thread
-// take turns, and the second sees the messages the first stored.
+// take turns, and the second sees the messages the first stored. The run's row
+// is locked, so a run that moves to another thread meanwhile does so before the
+// save reads it, which then stores nothing, or after the save.
 func (s *SQL) savePoint(ctx context.Context, tx *sql.Tx, userID, threadID, runID string, messages []aguix.Message) error {
 	var started string
-	err := tx.QueryRowContext(ctx, s.q(`SELECT thread_id FROM aguistore_checkpoints WHERE user_id = ? AND run_id = ?`),
-		userID, runID).Scan(&started)
+	err := tx.QueryRowContext(ctx, s.q(`SELECT thread_id FROM aguistore_checkpoints
+		WHERE user_id = ? AND run_id = ?`+s.cfg.dialect.forUpdate()), userID, runID).Scan(&started)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && started != threadID {
 		return nil
 	}
