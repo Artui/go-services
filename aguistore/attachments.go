@@ -164,7 +164,7 @@ func (a *attachments) file(r *http.Request) (name, declared string, data []byte,
 		}
 		// FileName strips a / path but not a Windows one.
 		name := part.FileName()
-		name = cmp.Or(withoutNUL(name[strings.LastIndex(name, `\`)+1:]), "attachment")
+		name = cmp.Or(columnText(name[strings.LastIndex(name, `\`)+1:]), "attachment")
 		return name, part.Header.Get("Content-Type"), data, 0, ""
 	}
 }

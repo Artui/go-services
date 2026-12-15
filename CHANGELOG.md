@@ -840,17 +840,19 @@ floors: kernel v0.8.0; aguix v0.7.0 and adkx v0.2.0, unchanged.
   django-spec-agents.
 
 `aguistore/v0.6.0` lists a user's past runs, forks one into a conversation of
-its own and resumes a finished one. Its floors: kernel v0.8.0 and aguix v0.7.2,
-unchanged, and ADK v2.9.0, up from v2.8.0.
+its own and resumes a finished one. Its floors: kernel v0.8.0, unchanged; aguix
+v0.7.2, up from v0.7.1; and ADK v2.9.0, up from v2.8.0.
 
 - **`aguistore.WithCheckpoints()` serves the web component's `runs` surface**,
   the header's "Continue a run" panel. `Runs.Handler` then answers three routes
   beside the run endpoint, so `data-runs-url` is the endpoint followed by
-  `runs/` and nothing new is mounted. The page also needs `data-threads-url`,
+  `runs/`. A host that mounts it as `POST /agent/` drops the method, or
+  `GET runs/` never reaches it. The page also needs `data-threads-url`,
   where the component reads a fork back, and the component at 0.42.0 or later:
   an earlier one forks into the thread on screen, which is refused.
   - `GET runs/` lists the user's newest 50 runs. A run that failed or was
-    cancelled, or that is parked on a tool call, is listed `continuable: false`.
+    cancelled before its thread was saved, or that is parked on a tool call, is
+    listed `continuable: false`.
   - `POST fork/<run_id>/` starts a new thread from the messages that run left,
     tool calls and results included, plus the new turn. The source is left as it
     was. A thread the store already holds is refused with 409 rather than
@@ -868,6 +870,8 @@ unchanged, and ADK v2.9.0, up from v2.8.0.
 - **Postgres keeps a thread title or an upload's name that holds a NUL.** Both
   answered 500, since a Postgres text column refuses the character. It is now
   dropped, on every store, and a title of nothing else is refused with 400.
+- **Postgres and MySQL keep an upload whose name is not valid UTF-8.** It
+  answered 500. Each run of invalid bytes is now one U+FFFD, on every store.
 
 Upgrading:
 
@@ -883,8 +887,8 @@ Upgrading:
 - **A host with its own `model.LLM` adds `Capabilities()`**, which ADK v2.9.0
   requires; returning `model.Capabilities{}` claims nothing.
 - **`fork/<run_id>/` answers 404 without the option.** It used to start a run
-  with none of the source's history. A refused resume's 404 body now names the
-  run as `run_id`.
+  with none of the source's history. A refused resume's 404 now reads
+  `no resumable run` and names the run as `run_id`.
 
 The example's agentdemo serves its threads and the panel, and its run endpoint
 moves from `/agent` to `/agent/`. Its page pins the web component at 0.45.0,

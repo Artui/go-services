@@ -297,7 +297,7 @@ func (h *handler) detail(w http.ResponseWriter, r *http.Request, user, id string
 		}
 		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body)
 		title, _ := body.Title.(string)
-		if title = strings.TrimSpace(withoutNUL(title)); err != nil || title == "" {
+		if title = strings.TrimSpace(columnText(title)); err != nil || title == "" {
 			writeError(w, http.StatusBadRequest, "a non-empty 'title' is required")
 			return
 		}
