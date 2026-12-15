@@ -111,11 +111,13 @@ func awaitsAnswer(messages []aguix.Message) bool {
 	return len(open) > 0
 }
 
-// promptFrom is the last user message's text, the one the run answered.
+// promptFrom is the last user message's text, the one the run answered, without
+// any NUL, which a Postgres text column refuses.
 func promptFrom(messages []aguix.Message) string {
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == "user" {
-			return truncate(strings.Join(strings.Fields(messages[i].Text()), " "), previewLimit)
+			text := strings.ReplaceAll(messages[i].Text(), "\x00", "")
+			return truncate(strings.Join(strings.Fields(text), " "), previewLimit)
 		}
 	}
 	return ""

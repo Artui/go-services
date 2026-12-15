@@ -252,9 +252,9 @@ func (s *SQL) exists(ctx context.Context, userID, threadID, doing string) error 
 }
 
 // DeleteThread removes the thread, its points, its run status and its run log,
-// after its memory when WithMemory names one. The thread and its points go in
-// one transaction, in the order a save writes them, so a save that races it
-// leaves either both or neither.
+// after its memory when WithMemory names one. The thread and its points go
+// together or not at all. A run still going can save the thread again after,
+// with no point, since its row is gone.
 func (s *SQL) DeleteThread(ctx context.Context, userID, threadID string) error {
 	if err := s.cfg.forget(ctx, userID, threadID); err != nil {
 		return err

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,8 +16,17 @@ import (
 
 // scripted is a driver that answers the checkpoint statements with one row
 // each, and fails the statement, or the part of it, that fail names: "begin",
-// "commit", or "exec", "query", "scan" or "stream" and the table it is on.
-type scripted struct{ fail string }
+// "commit", or "exec", "query", "scan" or "stream" and the table it is on. It
+// keeps the steps it ran in ran, and answers digest where one is asked for.
+type scripted struct {
+	fail, digest string
+	ran          *[]string
+}
+
+func (d scripted) ranStep(step string) error {
+	*d.ran = append(*d.ran, step)
+	return d.failing(step)
+}
 
 func (d scripted) failing(step string) error {
 	if d.fail == step {
@@ -28,8 +38,8 @@ func (d scripted) failing(step string) error {
 func (d scripted) Connect(context.Context) (driver.Conn, error) { return d, nil }
 func (d scripted) Driver() driver.Driver                        { return nil }
 func (d scripted) Close() error                                 { return nil }
-func (d scripted) Begin() (driver.Tx, error)                    { return d, d.failing("begin") }
-func (d scripted) Commit() error                                { return d.failing("commit") }
+func (d scripted) Begin() (driver.Tx, error)                    { return d, d.ranStep("begin") }
+func (d scripted) Commit() error                                { return d.ranStep("commit") }
 func (d scripted) Rollback() error                              { return nil }
 func (d scripted) Prepare(query string) (driver.Stmt, error)    { return scriptedStmt{d, query}, nil }
 
@@ -50,11 +60,11 @@ func (s scriptedStmt) table() string {
 }
 
 func (s scriptedStmt) Exec([]driver.Value) (driver.Result, error) {
-	return driver.RowsAffected(1), s.failing("exec " + s.table())
+	return driver.RowsAffected(1), s.ranStep("exec " + s.table())
 }
 
 func (s scriptedStmt) Query([]driver.Value) (driver.Rows, error) {
-	if err := s.failing("query " + s.table()); err != nil {
+	if err := s.ranStep("query " + s.table()); err != nil {
 		return nil, err
 	}
 	list, _, _ := strings.Cut(strings.TrimPrefix(s.query, "SELECT "), "FROM")
@@ -64,6 +74,9 @@ func (s scriptedStmt) Query([]driver.Value) (driver.Rows, error) {
 	}
 	if len(row.columns) == 6 { // the list's started_at and continuable
 		row.values[3], row.values[5] = int64(1), int64(1)
+	}
+	if strings.HasPrefix(list, "digest") && s.digest != "" {
+		row.values[0] = s.digest
 	}
 	if strings.Contains(list, "message") {
 		row.values[1] = "{}"
@@ -98,7 +111,7 @@ func (r *scriptedRow) Next(dest []driver.Value) error {
 }
 
 func scriptedSQL(fail string) *SQL {
-	return &SQL{db: sql.OpenDB(scripted{fail}), cfg: configure(nil)}
+	return &SQL{db: sql.OpenDB(scripted{fail: fail, ran: new([]string)}), cfg: configure(nil)}
 }
 
 func TestEveryCheckpointStatementReportsTheStoreFailing(t *testing.T) {
@@ -149,6 +162,28 @@ func TestAMessageRowThatDoesNotScanIsAnError(t *testing.T) {
 	for doing, err := range map[string]error{"loading the checkpoint": load, "saving the thread": save} {
 		if ok || err == nil || !strings.HasPrefix(err.Error(), fmt.Sprintf("aguistore: %s:", doing)) {
 			t.Errorf("%s: %v", doing, err)
+		}
+	}
+}
+
+func TestASaveRunsNoMoreStatementsThanItNeeds(t *testing.T) {
+	hi, more := msg("u1", "user", "Hi."), msg("u2", "user", "More.")
+	point, _ := pointOf([]aguix.Message{hi})
+	for name, c := range map[string]struct {
+		run  string
+		want []string
+	}{
+		"no run": {"", []string{"exec threads"}},
+		"a run, one message of two stored": {"r1", []string{"begin", "exec threads", "query checkpoints", "exec checkpoints",
+			"query checkpoint_messages", "exec checkpoint_messages", "commit"}},
+	} {
+		var ran []string
+		s := &SQL{db: sql.OpenDB(scripted{digest: point[0].digest, ran: &ran}), cfg: configure(nil)}
+		if err := s.SaveThread(withCheckpointRun(context.Background(), c.run), "alice", "th1", []aguix.Message{hi, more}); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(ran, c.want) {
+			t.Errorf("%s ran %q, want %q", name, ran, c.want)
 		}
 	}
 }

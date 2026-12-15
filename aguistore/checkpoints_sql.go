@@ -127,8 +127,8 @@ func (s *SQL) savePoint(ctx context.Context, tx *sql.Tx, userID, threadID, runID
 		digests = append(digests, m.digest)
 	}
 	if _, err := tx.ExecContext(ctx, s.q(`UPDATE aguistore_checkpoints SET preview = ?, point = ?
-		WHERE user_id = ? AND run_id = ?`), promptFrom(messages),
-		sql.NullString{String: strings.Join(digests, " "), Valid: held}, userID, runID); err != nil {
+		WHERE user_id = ? AND run_id = ? AND thread_id = ?`), promptFrom(messages),
+		sql.NullString{String: strings.Join(digests, " "), Valid: held}, userID, runID, threadID); err != nil {
 		return err
 	}
 	if len(point) == 0 {

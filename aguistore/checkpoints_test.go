@@ -360,6 +360,84 @@ func TestAPointIsWrittenWithItsThreadOrNotAtAll(t *testing.T) {
 	}, WithClock(newClock().now))
 }
 
+func TestAThreadIsDeletedWithItsPointsOrNotAtAll(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, s *SQL) {
+		saveRun(t, s, "alice", "th1", "r1", msg("u1", "user", "Keep me."))
+		if _, err := s.db.Exec(`DROP TABLE aguistore_checkpoint_messages`); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteThread(context.Background(), "alice", "th1"); err == nil {
+			t.Fatal("deleted without its messages table")
+		}
+		if _, ok, err := s.LoadThread(context.Background(), "alice", "th1"); !ok || err != nil {
+			t.Errorf("the thread went alone: %v %v", ok, err)
+		}
+		if rows := checkpoints(t, s, "alice", 1); len(rows) != 1 || !rows[0].Continuable {
+			t.Errorf("the run's row went alone: %+v", rows)
+		}
+	}, WithClock(newClock().now))
+}
+
+func TestARunThatSavesAfterItsThreadIsDeletedLeavesNoPoint(t *testing.T) {
+	eachCheckpoints(t, func(t *testing.T, s CheckpointStore) {
+		startCheckpoint(t, s, "alice", "th1", "r1", "")
+		if err := s.DeleteThread(context.Background(), "alice", "th1"); err != nil {
+			t.Fatal(err)
+		}
+		mustSaveUnder(t, s, withCheckpointRun(context.Background(), "r1"), msg("u1", "user", "Late."))
+		wantNoPoint(t, s, "alice", "r1")
+		if rows, n := checkpoints(t, s, "alice", 1), storedMessages(t, s, "alice"); len(rows) != 0 || n != 0 {
+			t.Errorf("left %+v and %d messages", rows, n)
+		}
+	})
+}
+
+// SQLite has one writer, so there the run cannot move while a save is open.
+func TestARunMovedToAnotherThreadMidSaveGetsNoPoint(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, s *SQL) {
+		if s.cfg.dialect == SQLite {
+			t.Skip("one writer")
+		}
+		startCheckpoint(t, s, "alice", "th1", "r1", "")
+		move, err := s.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = move.Rollback() }()
+		if _, err := move.Exec(`UPDATE aguistore_checkpoints SET thread_id = 'th2'`); err != nil {
+			t.Fatal(err)
+		}
+		saved := make(chan error, 1)
+		go func() {
+			saved <- s.SaveThread(withCheckpointRun(context.Background(), "r1"), "alice", "th1", []aguix.Message{msg("u1", "user", "Hi.")})
+		}()
+		select {
+		case err := <-saved:
+			t.Fatalf("the save did not wait for the move: %v", err)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if err := move.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-saved; err != nil {
+			t.Fatal(err)
+		}
+		if row := checkpoints(t, s, "alice", 1)[0]; row.ThreadID != "th2" || row.Continuable || row.Preview != "" {
+			t.Errorf("another thread's run took the point: %+v", row)
+		}
+	})
+}
+
+func TestAPromptWithANULSaves(t *testing.T) {
+	eachCheckpoints(t, func(t *testing.T, s CheckpointStore) {
+		saveRun(t, s, "alice", "th1", "r1", msg("u1", "user", "Hi."), msg("u2", "user", "a\x00b"), msg("a1", "assistant", "Hello."))
+		wantPoint(t, s, "alice", "r1", "th1", "Hi.", "a\x00b", "Hello.")
+		if row := checkpoints(t, s, "alice", 1)[0]; row.Preview != "ab" {
+			t.Errorf("preview %q", row.Preview)
+		}
+	})
+}
+
 func TestConcurrentSavesOfOneThreadEachLeaveTheirPoint(t *testing.T) {
 	eachCheckpoints(t, func(t *testing.T, s CheckpointStore) {
 		if s, ok := s.(*SQL); ok && s.cfg.dialect == SQLite {
