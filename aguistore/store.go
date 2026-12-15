@@ -41,8 +41,8 @@ type Store interface {
 	// ListThreads returns at most limit of the user's threads, the most
 	// recently saved first.
 	ListThreads(ctx context.Context, userID string, limit int) ([]Thread, error)
-	// RenameThread sets the thread's title. A thread the user does not have is
-	// an error wrapping services.ErrNotFound.
+	// RenameThread sets the thread's title, less what a text column
+	// refuses. A thread the user does not have is an error wrapping services.ErrNotFound.
 	RenameThread(ctx context.Context, userID, threadID, title string) error
 	// DeleteThread removes the thread; one the user does not have is no error.
 	DeleteThread(ctx context.Context, userID, threadID string) error
@@ -110,10 +110,15 @@ func clean(m aguix.Message) string {
 	return oneLine(m.Text())
 }
 
-// oneLine collapses text's whitespace and drops any NUL, which a Postgres text
-// column refuses.
+// oneLine collapses text's whitespace and drops any NUL.
 func oneLine(text string) string {
-	return strings.Join(strings.Fields(strings.ReplaceAll(text, "\x00", "")), " ")
+	return strings.Join(strings.Fields(columnText(text)), " ")
+}
+
+// columnText is text as every dialect's text column keeps it: no NUL, which
+// Postgres refuses, and valid UTF-8, which Postgres and MySQL ask for.
+func columnText(text string) string {
+	return strings.ToValidUTF8(strings.ReplaceAll(text, "\x00", ""), "\uFFFD")
 }
 
 func truncate(text string, limit int) string {

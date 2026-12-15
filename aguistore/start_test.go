@@ -157,6 +157,32 @@ func TestADetachedRunStreamsToAClientThatStays(t *testing.T) {
 	}
 }
 
+// finishPanicsOnce is a store whose first FinishLog panics, so that run's log
+// never lets its thread go.
+type finishPanicsOnce struct {
+	*Memory
+	panicked atomic.Bool
+}
+
+func (s *finishPanicsOnce) FinishLog(ctx context.Context, userID, threadID, runID, status, reason string) error {
+	if s.panicked.CompareAndSwap(false, true) {
+		panic("the store broke")
+	}
+	return s.Memory.FinishLog(ctx, userID, threadID, runID, status, reason)
+}
+
+func TestADetachedRunWhoseLogNeverEndsLetsItsThreadGo(t *testing.T) {
+	store := &finishPanicsOnce{Memory: NewMemory()}
+	r := newServedRig(t, store, emit(halfSaid...), WithDetach(time.Minute))
+	r.read(t, http.MethodPost, "/agent/", "alice", detachedInput("th1", "r1", askHello))
+	if !store.panicked.Load() {
+		t.Fatal("the store never panicked")
+	}
+	if status, _, body := r.read(t, http.MethodPost, "/agent/", "alice", detachedInput("th1", "r2", askHello)); status != http.StatusOK {
+		t.Errorf("the next run answered %d %s", status, body)
+	}
+}
+
 func TestADetachWithNoBoundEndsWithItsClient(t *testing.T) {
 	started := make(chan struct{})
 	r := newServedRig(t, NewMemory(), gated(started, nil, halfSaid, nil))

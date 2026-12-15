@@ -44,6 +44,19 @@ func TestAnAttachmentReadsBackForItsOwnerOnly(t *testing.T) {
 	})
 }
 
+func TestAnAttachmentWhoseNameIsNotTextIsKept(t *testing.T) {
+	eachLog(t, func(t *testing.T, s logStore) {
+		store := s.(AttachmentStore)
+		ref := Attachment{ID: "n", Name: "a\x00b\xff.png", Mime: "image/png"}
+		if err := store.PutAttachment(context.Background(), "alice", ref, pngBytes); err != nil {
+			t.Fatal(err)
+		}
+		if _, data, ok, err := store.ReadAttachment(context.Background(), "alice", "n"); !ok || err != nil || !bytes.Equal(data, pngBytes) {
+			t.Errorf("%q %v %v", data, ok, err)
+		}
+	})
+}
+
 func TestAnEmptyAttachmentReadsBackEmpty(t *testing.T) {
 	eachAttachments(t, func(t *testing.T, s AttachmentStore) {
 		ctx := context.Background()
@@ -257,6 +270,23 @@ func TestAnUploadWithoutAFileIsRefusedWith400(t *testing.T) {
 	if got := post(t, h, "alice", cut, ct); got.status != http.StatusBadRequest || got.body != `{"error":"the file did not arrive whole"}` {
 		t.Errorf("a cut body: %d %s", got.status, got.body)
 	}
+}
+
+func TestAnUploadsNameIsOneEveryStoreKeeps(t *testing.T) {
+	eachLog(t, func(t *testing.T, s logStore) {
+		for sent, want := range map[string]string{
+			"filename*=UTF-8''a%00b.png": "ab.png",
+			"filename*=UTF-8''a%ffb.png": "a\uFFFDb.png",
+			"filename=\"caf\xe9.png\"":   "caf\uFFFD.png",
+		} {
+			body, ct := upload(t, "file", "a.png", "image/png", pngBytes)
+			named := bytes.NewBufferString(strings.Replace(body.String(), `filename="a.png"`, sent, 1))
+			if got := post(t, mountAttachments(s.(AttachmentStore)), "alice", named, ct); got.status != http.StatusCreated ||
+				!strings.Contains(got.body, `"name":"`+want+`"`) {
+				t.Errorf("%q answered %d %s", sent, got.status, got.body)
+			}
+		}
+	})
 }
 
 func TestAnUploadWithoutAFilenameIsNamedAttachment(t *testing.T) {

@@ -839,27 +839,66 @@ floors: kernel v0.8.0; aguix v0.7.0 and adkx v0.2.0, unchanged.
   `élan_vital` became an invalid string; it is now `Élan vital`, as in
   django-spec-agents.
 
+`aguistore/v0.6.0` lists a user's past runs, forks one into a conversation of
+its own and resumes a finished one. Its floors: kernel v0.8.0, unchanged; aguix
+v0.7.2, up from v0.7.1; and ADK v2.9.0, up from v2.8.0.
+
+- **`aguistore.WithCheckpoints()` serves the web component's `runs` surface**,
+  the header's "Continue a run" panel. `Runs.Handler` then answers three routes
+  beside the run endpoint, so `data-runs-url` is the endpoint followed by
+  `runs/`. A host that mounts it as `POST /agent/` drops the method, or
+  `GET runs/` never reaches it. The page also needs `data-threads-url`,
+  where the component reads a fork back, and the component at 0.42.0 or later:
+  an earlier one forks into the thread on screen, which is refused.
+  - `GET runs/` lists the user's newest 50 runs. A run that failed or was
+    cancelled before its thread was saved, or that is parked on a tool call, is
+    listed `continuable: false`.
+  - `POST fork/<run_id>/` starts a new thread from the messages that run left,
+    tool calls and results included, plus the new turn. The source is left as it
+    was. A thread the store already holds is refused with 409 rather than
+    written over.
+  - `POST resume/<run_id>/` with no `resume` entries goes on with the run's own
+    thread, cut to what that run left it. A run parked on an approval is
+    answered as before, and the same answer sent twice still runs the call once.
+- **Nothing more is stored without the option.** With it each run adds a row, and
+  each distinct message of a thread is stored once more. A point has no age
+  limit: a turn the user edited away can be forked until its thread is deleted,
+  which deletes its points. Runs made before the option are not listed.
+- **`CheckpointStore` is the new store interface behind it**, met by `Memory` and
+  `SQL`; no existing interface changes. A host's own store reads the run a save
+  belongs to with `CheckpointRun`.
+- **Postgres keeps a thread title or an upload's name that holds a NUL.** Both
+  answered 500, since a Postgres text column refuses the character. It is now
+  dropped, on every store, and a title of nothing else is refused with 400.
+- **Postgres and MySQL keep an upload whose name is not valid UTF-8.** It
+  answered 500. Each run of invalid bytes is now one U+FFFD, on every store.
+
+Upgrading:
+
+- **The first start needs the right to create tables.** `OpenSQL` adds
+  `aguistore_checkpoints` and `aguistore_checkpoint_messages`, with the option
+  or without. No existing table changes.
+- **Upgrade every process that shares the database before turning the option
+  on.** An older one deletes a thread and leaves its points behind.
+- **Give `aguiadk.WithThreadStore` the store `NewRuns` has.** With another one
+  every run is listed `continuable: false`.
+- **With `WithMemory`, a fork files the turns it shares again.** A search can
+  return them twice, and deleting the source leaves the fork's copy.
+- **A host with its own `model.LLM` adds `Capabilities()`**, which ADK v2.9.0
+  requires; returning `model.Capabilities{}` claims nothing.
+- **`fork/<run_id>/` answers 404 without the option.** It used to start a run
+  with none of the source's history. A refused resume's 404 now reads
+  `no resumable run` and names the run as `run_id`.
+
+The example's agentdemo serves its threads and the panel, and its run endpoint
+moves from `/agent` to `/agent/`. Its page pins the web component at 0.45.0,
+whose `agui-conformance --writes` passes the `runs` surface against it.
+
 ## [Unreleased]
-
-### Added
-
-- **`aguistore`'s stores can keep the messages each run left its thread with.**
-  `CheckpointStore` is a new store interface, met by `Memory` and by `SQL`:
-  `StartCheckpoint` records a run, `ListCheckpoints` lists a user's runs, and
-  `LoadCheckpoint` reads one's messages back after a later retry or edit has
-  rewritten the thread. Nothing in `aguistore` records a run yet, so a server
-  stores no more than it did.
-  - `SaveThread` writes the point in the thread's transaction when the context
-    names a run, which a host's own store reads with `CheckpointRun`. A thread
-    left waiting on a tool call gets no point. Each distinct message is stored
-    once per thread, and deleting the thread deletes its points.
-  - `OpenSQL` creates two more tables, `aguistore_checkpoints` and
-    `aguistore_checkpoint_messages`, so the first start after the upgrade needs
-    the right to create tables. No existing table changes.
 
 ### Changed
 
-- **`adkx`, `aguiadk` and `aguistore` require ADK v2.9.0**, which adds
+- **`adkx` and `aguiadk` require ADK v2.9.0**, which adds
   `Capabilities()` to `model.LLM`. A consumer with its own model must add the
   method; returning `model.Capabilities{}` claims nothing. No library code
   changed, and the Go floors stay where they are.

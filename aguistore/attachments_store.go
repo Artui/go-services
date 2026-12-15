@@ -44,7 +44,7 @@ func (s *SQL) PutAttachment(ctx context.Context, userID string, a Attachment, da
 	}
 	_, err := s.db.ExecContext(ctx, s.q(`INSERT INTO aguistore_attachments
 		(user_id, attachment_id, name, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		userID, a.ID, a.Name, a.Mime, a.Size, data, s.cfg.now().UnixMilli())
+		userID, a.ID, columnText(a.Name), a.Mime, a.Size, data, s.cfg.now().UnixMilli())
 	if err != nil {
 		return fmt.Errorf("aguistore: keeping the attachment: %w", err)
 	}

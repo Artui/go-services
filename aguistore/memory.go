@@ -114,7 +114,7 @@ func (s *Memory) RenameThread(_ context.Context, userID, threadID, title string)
 	if !ok {
 		return fmt.Errorf("%w: thread %q", services.ErrNotFound, threadID)
 	}
-	t.Title = title
+	t.Title = columnText(title)
 	return nil
 }
 

@@ -86,7 +86,7 @@ func runBody(t *testing.T, llm model.LLM, db *sql.DB, body string) []map[string]
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/agent", strings.NewReader(body)))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/agent/", strings.NewReader(body)))
 	var frames []map[string]any
 	for _, block := range strings.Split(strings.TrimSpace(rec.Body.String()), "\n\n") {
 		var f map[string]any
@@ -105,6 +105,36 @@ func loans(t *testing.T, db *sql.DB) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// The page's "Continue a run" panel: the run is listed, a fork of it goes on in
+// a new conversation, and the one it came from stays as it was.
+func TestTheRunsPanelListsARunAndForksIt(t *testing.T) {
+	h, err := newServer(scripted{tool: "list_books"}, newDB(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve := func(method, path, body string) string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s answered %d %s", method, path, rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	serve("POST", "/agent/", `{"threadId":"t1","runId":"r1","messages":[{"id":"u1","role":"user","content":"show me the books"}]}`)
+	source := serve("GET", "/threads/t1/", "")
+	if runs := serve("GET", "/agent/runs/", ""); !strings.Contains(runs, `"continuable":true`) ||
+		!strings.Contains(runs, `"preview":"show me the books"`) {
+		t.Errorf("the index: %s", runs)
+	}
+	serve("POST", "/agent/fork/r1/", `{"threadId":"t2","runId":"r2","messages":[{"id":"u2","role":"user","content":"and the loans"}]}`)
+	if fork := serve("GET", "/threads/t2/", ""); !strings.Contains(fork, "show me the books") || !strings.Contains(fork, "and the loans") {
+		t.Errorf("the fork: %s", fork)
+	}
+	if got := serve("GET", "/threads/t1/", ""); got != source {
+		t.Errorf("the source became %s", got)
+	}
 }
 
 // A tool-using turn, on the wire and in the database: the model's call to a

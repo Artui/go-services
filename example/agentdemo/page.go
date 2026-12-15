@@ -1,7 +1,7 @@
 package main
 
 // html is the whole client: the real <ag-ui-chat> element, pinned, pointed at
-// this server's /agent endpoint.
+// this server's /agent/ endpoint.
 //
 // The version is pinned rather than floating. A demo that silently followed the
 // component's latest release would start failing for reasons that have nothing
@@ -50,11 +50,16 @@ const html = `<!doctype html>
         module's payload tests are about.</li>
     <li><code>/overdue-loans</code>, from the palette, runs a skill whose
         instructions stay on the server.</li>
+    <li><em>Continue a run</em>, in the chat's header, lists the runs that
+        finished. Type the next turn, then resume the conversation's newest run
+        or fork any of them into a conversation of its own.</li>
   </ul>
 </main>
 
 <ag-ui-chat
-  endpoint="/agent"
+  endpoint="/agent/"
+  data-threads-url="/threads/"
+  data-runs-url="/agent/runs/"
   data-attachments-url="/attachments/"
   data-skills-url="/skills/"
   title-text="Librarian"
@@ -69,7 +74,7 @@ const html = `<!doctype html>
   // The CDN serves the folder from the same versioned URL, so one pin covers
   // the set.
   import { defineChat } from
-    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.43.1/dist/agents-web-components.bundle.js";
+    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.45.0/dist/agents-web-components.bundle.js";
   defineChat();
 </script>
 </body>

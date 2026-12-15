@@ -206,16 +206,27 @@ the contract. This is go-services' profile, by the contract's levels:
 | 0 | `run` | `aguix.Handler` over `aguiadk`'s agent, or `aguistore`'s `Runs.Handler` |
 | 1 | `threads`, with `read/` | `aguistore.Handler`; `read/` and each row's status when the store is a `RunStore` |
 | 2 | `thread-runs`: `events/`, `cancel/` | `aguistore.Handler`: `events/` when the store is a `RunLog`, `cancel/` under `WithRuns`. Not `tasks/` |
-| 3 | `attachments` | `aguistore.Attachments` |
+| 2 | `runs`: the index, `resume/`, `fork/` | `Runs.Handler` under `WithCheckpoints`, so `data-runs-url` is its URL followed by `runs/` |
+| 3 | `attachments` | `aguistore.Attachments`, which takes images and PDF unless `WithAttachmentTypes` says otherwise |
 | -- | agents directory and inbox | `aguistore.Directory`, at `agents/` and `inbox/`; a `Resumable` agent's waiting row names the `run_id` its endpoint's `resume/<run_id>/` (`Runs.Handler`) answers in place |
 
-Not served: the `threads` surface's `children/`; the `runs` surface (its index
-and `fork/`), so `data-runs-url` stays unset; `transcribe`, `tools`, `skills`,
-every level 4 surface, and the capabilities document. A directory entry's
+Not served: the `threads` surface's `children/`; `transcribe`, `tools`, `skills`,
+every level 4 surface, and the capabilities document. Without `WithCheckpoints`
+the `runs` surface is not served either, and `data-runs-url` stays unset. A directory entry's
 `runs_url`, `tools_url`, `skills_url`, `transcribe_url`, `skill_editor_url` and
 `routines_url` are null unless the host points them at a route of its own;
 `capabilities_url` and `connectors_url` are absent, since `DirectoryAgent` has
 no field for them, so the host's own attributes stand.
+
+To check a server of your own, run the component's kit against it. `--writes`
+runs the agent, and creates and deletes threads. Its upload is a text file, so
+`attachments` fails with 415 unless `WithAttachmentTypes` lists `text/plain`:
+
+```sh
+npx -p @artooi/agents-web-components@0.45.0 agui-conformance --endpoint <url>/agent/ \
+  --data-threads-url <url>/threads/ --data-runs-url <url>/agent/runs/ \
+  --data-attachments-url <url>/attachments/ --writes
+```
 
 The bodies the `aguistore` tests record under `testdata/agui/directory/` are
 validated in CI against the schemas of the web component release that

@@ -86,12 +86,14 @@ func principal(ctx agent.Context) (any, error) {
 //go:embed skills
 var skillFiles embed.FS
 
-// newServer serves llm over AG-UI at /agent with the registry's specs as its
-// tools, the member's uploads at /attachments/, the skills catalog at
-// /skills/, and the page at /.
+// newServer serves llm over AG-UI at /agent/ with the registry's specs as its
+// tools, the member's conversations at /threads/, their uploads at
+// /attachments/, the skills catalog at /skills/, and the page at /.
 //
-// Uploads are kept in memory, so a restart forgets them; the bridge reads them
-// back, so the model sees each file the member attached as inline data. The
+// One store in memory keeps the threads, each run's log and checkpoint, and the
+// uploads, so a restart forgets them. /agent/ also answers the runs index and
+// the resume and fork routes the page's "Continue a run" panel uses. The bridge
+// reads uploads back, so the model sees each file as inline data. The
 // bridge and the catalog take the same skill source, so the palette lists what
 // a /name resolves to.
 func newServer(llm model.LLM, db *sql.DB) (http.Handler, error) {
@@ -116,20 +118,22 @@ func newServer(llm model.LLM, db *sql.DB) (http.Handler, error) {
 		return nil, fmt.Errorf("skills: %w", err)
 	}
 	skills := skill.NewFileSystemSource(dir)
-	files := aguistore.NewMemory()
-	bridge, err := aguiadk.New(root, aguiadk.WithUserID(userID), aguiadk.WithAttachments(files),
-		aguiadk.WithSkills(nil, skills))
+	store := aguistore.NewMemory()
+	bridge, err := aguiadk.New(root, aguiadk.WithUserID(userID), aguiadk.WithThreadStore(store),
+		aguiadk.WithAttachments(store), aguiadk.WithSkills(nil, skills))
 	if err != nil {
 		return nil, err
 	}
-	handler, err := aguix.Handler(bridge, aguix.WithOnError(
+	runs := aguistore.NewRuns(store, userID, aguistore.WithCheckpoints())
+	handler, err := runs.Handler(bridge, aguix.WithOnError(
 		func(_ *http.Request, err error) { log.Printf("run failed: %v", err) }))
 	if err != nil {
 		return nil, fmt.Errorf("handler: %w", err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle("POST /agent", handler)
-	mux.Handle("/attachments/", http.StripPrefix("/attachments", aguistore.Attachments(files, userID)))
+	mux.Handle("/agent/", handler)
+	mux.Handle("/threads/", http.StripPrefix("/threads", aguistore.Handler(store, userID, aguistore.WithRuns(runs))))
+	mux.Handle("/attachments/", http.StripPrefix("/attachments", aguistore.Attachments(store, userID)))
 	mux.Handle("GET /skills/", aguiadk.SkillCatalog(nil, skills))
 	mux.HandleFunc("GET /{$}", page)
 	return withMember(mux), nil
