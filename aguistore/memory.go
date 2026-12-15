@@ -23,6 +23,9 @@ type Memory struct {
 	runs    map[string]map[string]*memoryRun
 	logs    map[string]map[string]*memoryLog
 	files   map[string]map[string]memoryFile
+	// checkpoints are by user and run, messages by user, thread and digest.
+	checkpoints map[string]map[string]*memoryCheckpoint
+	messages    map[string]map[string]map[string][]byte
 }
 
 // memoryRun is a thread's run status, kept apart from its messages as SQL keeps
@@ -43,6 +46,7 @@ func NewMemory(opts ...Option) *Memory {
 	return &Memory{
 		cfg: configure(opts), threads: map[string]map[string]*memoryThread{}, runs: map[string]map[string]*memoryRun{},
 		logs: map[string]map[string]*memoryLog{}, files: map[string]map[string]memoryFile{},
+		checkpoints: map[string]map[string]*memoryCheckpoint{}, messages: map[string]map[string]map[string][]byte{},
 	}
 }
 
@@ -59,8 +63,9 @@ func (s *Memory) LoadThread(_ context.Context, userID, threadID string) ([]aguix
 	return messages, err == nil, err
 }
 
-// SaveThread stores an encoded copy of messages.
-func (s *Memory) SaveThread(_ context.Context, userID, threadID string, messages []aguix.Message) error {
+// SaveThread stores an encoded copy of messages, and the point of the run ctx
+// names, if it names one.
+func (s *Memory) SaveThread(ctx context.Context, userID, threadID string, messages []aguix.Message) error {
 	encoded, err := json.Marshal(messages)
 	if err != nil {
 		return fmt.Errorf("aguistore: encoding the thread: %w", err)
@@ -78,6 +83,9 @@ func (s *Memory) SaveThread(_ context.Context, userID, threadID string, messages
 		mine[threadID] = t
 	}
 	t.Preview, t.UpdatedAt, t.messages = previewFrom(messages), s.cfg.now(), encoded
+	if runID := CheckpointRun(ctx); runID != "" {
+		s.savePoint(userID, threadID, runID, messages)
+	}
 	return nil
 }
 
@@ -110,8 +118,8 @@ func (s *Memory) RenameThread(_ context.Context, userID, threadID, title string)
 	return nil
 }
 
-// DeleteThread removes the thread, its run status and its run log, after its
-// memory when WithMemory names one.
+// DeleteThread removes the thread, its run status, its run log and its points,
+// after its memory when WithMemory names one.
 func (s *Memory) DeleteThread(ctx context.Context, userID, threadID string) error {
 	if err := s.cfg.forget(ctx, userID, threadID); err != nil {
 		return err
@@ -121,6 +129,7 @@ func (s *Memory) DeleteThread(ctx context.Context, userID, threadID string) erro
 	delete(s.threads[userID], threadID)
 	delete(s.runs[userID], threadID)
 	delete(s.logs[userID], threadID)
+	s.forgetPoints(userID, threadID)
 	return nil
 }
 

@@ -43,7 +43,8 @@ func forEachDialect(t *testing.T, fn func(t *testing.T, s *SQL), opts ...Option)
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = db.Close() })
-			for _, table := range []string{"aguistore_runs", "aguistore_threads", "aguistore_logs", "aguistore_log_events", "aguistore_attachments"} {
+			for _, table := range []string{"aguistore_runs", "aguistore_threads", "aguistore_logs", "aguistore_log_events", "aguistore_attachments",
+				"aguistore_checkpoints", "aguistore_checkpoint_messages"} {
 				if _, err := db.Exec(`DROP TABLE IF EXISTS ` + table); err != nil {
 					t.Fatal(err)
 				}

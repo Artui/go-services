@@ -841,6 +841,22 @@ floors: kernel v0.8.0; aguix v0.7.0 and adkx v0.2.0, unchanged.
 
 ## [Unreleased]
 
+### Added
+
+- **`aguistore`'s stores can keep the messages each run left its thread with.**
+  `CheckpointStore` is a new store interface, met by `Memory` and by `SQL`:
+  `StartCheckpoint` records a run, `ListCheckpoints` lists a user's runs, and
+  `LoadCheckpoint` reads one's messages back after a later retry or edit has
+  rewritten the thread. Nothing in `aguistore` records a run yet, so a server
+  stores no more than it did.
+  - `SaveThread` writes the point in the thread's transaction when the context
+    names a run, which a host's own store reads with `CheckpointRun`. A thread
+    left waiting on a tool call gets no point. Each distinct message is stored
+    once per thread, and deleting the thread deletes its points.
+  - `OpenSQL` creates two more tables, `aguistore_checkpoints` and
+    `aguistore_checkpoint_messages`, so the first start after the upgrade needs
+    the right to create tables. No existing table changes.
+
 ### Changed
 
 - **`adkx`, `aguiadk` and `aguistore` require ADK v2.9.0**, which adds
