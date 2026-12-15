@@ -224,7 +224,7 @@ func (s *SQL) runRow(ctx context.Context, userID, threadID string) (string, stri
 // checked against the table, since MySQL counts only the rows it changed.
 func (s *SQL) RenameThread(ctx context.Context, userID, threadID, title string) error {
 	res, err := s.db.ExecContext(ctx, s.q(`UPDATE aguistore_threads SET title = ?
-		WHERE user_id = ? AND thread_id = ?`), title, userID, threadID)
+		WHERE user_id = ? AND thread_id = ?`), withoutNUL(title), userID, threadID)
 	if err != nil {
 		return fmt.Errorf("aguistore: renaming the thread: %w", err)
 	}

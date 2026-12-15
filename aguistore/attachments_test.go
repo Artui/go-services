@@ -44,6 +44,19 @@ func TestAnAttachmentReadsBackForItsOwnerOnly(t *testing.T) {
 	})
 }
 
+func TestAnAttachmentWhoseNameHoldsANULIsKept(t *testing.T) {
+	eachLog(t, func(t *testing.T, s logStore) {
+		store := s.(AttachmentStore)
+		ref := Attachment{ID: "n", Name: "a\x00b.png", Mime: "image/png"}
+		if err := store.PutAttachment(context.Background(), "alice", ref, pngBytes); err != nil {
+			t.Fatal(err)
+		}
+		if _, data, ok, err := store.ReadAttachment(context.Background(), "alice", "n"); !ok || err != nil || !bytes.Equal(data, pngBytes) {
+			t.Errorf("%q %v %v", data, ok, err)
+		}
+	})
+}
+
 func TestAnEmptyAttachmentReadsBackEmpty(t *testing.T) {
 	eachAttachments(t, func(t *testing.T, s AttachmentStore) {
 		ctx := context.Background()

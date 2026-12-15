@@ -134,6 +134,29 @@ func TestAnotherUserCannotReachAThread(t *testing.T) {
 	})
 }
 
+func TestARenameToATitleWithANULSaves(t *testing.T) {
+	eachLog(t, func(t *testing.T, s logStore) {
+		ctx := context.Background()
+		mustSave(t, s, "alice", "th1", msg("u1", "user", "Hello."))
+		if err := s.RenameThread(ctx, "alice", "th1", "Bud\x00get  2027"); err != nil {
+			t.Error(err)
+		} else if got := list(t, s, "alice", 10); got[0].Title != "Budget  2027" {
+			t.Errorf("the title is %q", got[0].Title)
+		}
+		h := mount(s)
+		if got := do(t, h, "PATCH", "/threads/th1/", "alice", `{"title":"Pl\u0000an"}`); got.status != 200 ||
+			got.body != `{"thread_id":"th1","title":"Plan"}` {
+			t.Errorf("the rename answered %d %s", got.status, got.body)
+		}
+		if got := do(t, h, "PATCH", "/threads/th1/", "alice", `{"title":" \u0000 "}`); got.status != 400 {
+			t.Errorf("a title of nothing but a NUL answered %d %s", got.status, got.body)
+		}
+		if got := list(t, s, "alice", 10); got[0].Title != "Plan" {
+			t.Errorf("the title is %q", got[0].Title)
+		}
+	})
+}
+
 func TestATitleIsSetOnceAndARenameSurvivesTheNextSave(t *testing.T) {
 	each(t, func(t *testing.T, s Store) {
 		ctx := context.Background()
