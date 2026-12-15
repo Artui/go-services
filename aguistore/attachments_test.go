@@ -272,6 +272,14 @@ func TestAnUploadWithoutAFileIsRefusedWith400(t *testing.T) {
 	}
 }
 
+func TestAnUploadsNameLosesItsNUL(t *testing.T) {
+	body, ct := upload(t, "file", "a.png", "image/png", pngBytes)
+	named := bytes.NewBufferString(strings.Replace(body.String(), `filename="a.png"`, "filename*=UTF-8''a%00b.png", 1))
+	if got := post(t, mountAttachments(NewMemory()), "alice", named, ct); got.status != http.StatusCreated || !strings.Contains(got.body, `"name":"ab.png"`) {
+		t.Errorf("%d %s", got.status, got.body)
+	}
+}
+
 func TestAnUploadWithoutAFilenameIsNamedAttachment(t *testing.T) {
 	body, ct := upload(t, "file", "", "image/png", pngBytes)
 	if got := post(t, mountAttachments(NewMemory()), "alice", body, ct); got.status != http.StatusCreated || !strings.Contains(got.body, `"name":"attachment"`) {
