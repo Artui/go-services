@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/Artui/go-services/aguix"
@@ -111,13 +110,11 @@ func awaitsAnswer(messages []aguix.Message) bool {
 	return len(open) > 0
 }
 
-// promptFrom is the last user message's text, the one the run answered, without
-// any NUL, which a Postgres text column refuses.
+// promptFrom is the last user message's text, the one the run answered.
 func promptFrom(messages []aguix.Message) string {
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == "user" {
-			text := strings.ReplaceAll(messages[i].Text(), "\x00", "")
-			return truncate(strings.Join(strings.Fields(text), " "), previewLimit)
+			return truncate(oneLine(messages[i].Text()), previewLimit)
 		}
 	}
 	return ""

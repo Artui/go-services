@@ -28,6 +28,9 @@ import (
 // aguix.Handler(runs.Agent(bridge), runs.Options()...) logs and cancels runs
 // too, but neither claims a thread nor detaches nor resumes a run.
 //
+// With WithCheckpoints both also keep what each run leaves its thread with,
+// which Handler's index, forks and resumes answer from.
+//
 // A run whose user does not resolve is not logged.
 type Runs struct {
 	log       RunLog
@@ -35,6 +38,10 @@ type Runs struct {
 	onError   func(error)
 	detachFor time.Duration
 	maxBody   int64
+
+	keepPoints bool
+	// checkpoints is the log as a CheckpointStore, nil without WithCheckpoints.
+	checkpoints CheckpointStore
 
 	mu   sync.Mutex
 	live map[[2]string]*liveRun
@@ -58,9 +65,10 @@ func newLiveRun(runID string) *liveRun {
 // RunsOption configures Runs.
 type RunsOption func(*Runs)
 
-// WithLogErrors hands fn every error writing or reading the log, and a
-// detached run's panic: a run never fails for a log error, so its replay may
-// then miss frames the client saw.
+// WithLogErrors hands fn every error writing or reading the log or the
+// checkpoints, and a detached run's panic. A run never fails for a store error,
+// so its replay may then miss frames the client saw, and the runs index may miss
+// the run.
 func WithLogErrors(fn func(error)) RunsOption {
 	return func(r *Runs) { r.onError = fn }
 }
@@ -73,6 +81,9 @@ func NewRuns(log RunLog, userID func(context.Context) (string, error), opts ...R
 	}
 	for _, opt := range opts {
 		opt(r)
+	}
+	if r.keepPoints {
+		r.checkpoints, _ = log.(CheckpointStore)
 	}
 	return r
 }
@@ -92,13 +103,19 @@ func (r *Runs) Options() []aguix.Option {
 
 // Agent wraps agent so Cancel can stop its runs. A cancelled run closes what
 // it left open and finishes with a cancelled outcome, as a run past aguix's
-// WithRunTimeout does.
+// WithRunTimeout does. With WithCheckpoints it also adds the run's row and puts
+// the run on the context agent saves its thread under (see CheckpointRun).
 func (r *Runs) Agent(agent aguix.Agent) aguix.Agent {
 	return aguix.AgentFunc(func(ctx context.Context, in aguix.RunInput, out *aguix.Stream) error {
 		ctx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
-		run := r.attach(ctx, in, cancel)
-		err := agent.Run(ctx, in, out)
+		user, err := r.userID(ctx)
+		if err != nil {
+			user = ""
+		}
+		run := r.attach(user, in, cancel)
+		ctx, in = r.startFrom(ctx, user, in)
+		err = agent.Run(ctx, in, out)
 		if run == nil || !errors.Is(context.Cause(ctx), errCancelled) {
 			return err
 		}
@@ -112,9 +129,8 @@ func (r *Runs) Agent(agent aguix.Agent) aguix.Agent {
 }
 
 // attach hands the live run its cancel, or returns nil when it is not logged.
-func (r *Runs) attach(ctx context.Context, in aguix.RunInput, cancel context.CancelCauseFunc) *liveRun {
-	user, err := r.userID(ctx)
-	if err != nil || user == "" {
+func (r *Runs) attach(user string, in aguix.RunInput, cancel context.CancelCauseFunc) *liveRun {
+	if user == "" {
 		return nil
 	}
 	r.mu.Lock()
@@ -185,7 +201,7 @@ func (r *Runs) changes(userID, threadID, runID string) <-chan struct{} {
 
 // Observe logs one frame; a RUN_STARTED is logged with the run's new turn as
 // its input, the messages a replay shows before the run saved them, and the
-// run it resumes as its parentRunId.
+// run it continues as its parentRunId.
 func (r *Runs) Observe(ctx context.Context, in aguix.RunInput, ev aguix.Event) {
 	user, err := r.userID(ctx)
 	if err != nil || user == "" {
@@ -194,6 +210,9 @@ func (r *Runs) Observe(ctx context.Context, in aguix.RunInput, ev aguix.Event) {
 	raw, _ := json.Marshal(ev) // Emit encoded it a moment ago
 	key := [2]string{user, in.ThreadID}
 	if ev.Type == aguix.EventRunStarted {
+		if from := continued(ctx); from.turn != nil {
+			in.Messages = from.turn
+		}
 		raw = withInput(raw, in)
 		r.mu.Lock()
 		// A run Handler claimed is already here; one it did not replaces any other.

@@ -425,6 +425,9 @@ func TestARunMovedToAnotherThreadMidSaveGetsNoPoint(t *testing.T) {
 		if row := checkpoints(t, s, "alice", 1)[0]; row.ThreadID != "th2" || row.Continuable || row.Preview != "" {
 			t.Errorf("another thread's run took the point: %+v", row)
 		}
+		if n := storedMessages(t, s, "alice"); n != 0 {
+			t.Errorf("%d messages stored that no point refers to", n)
+		}
 	})
 }
 
@@ -434,6 +437,21 @@ func TestAPromptWithANULSaves(t *testing.T) {
 		wantPoint(t, s, "alice", "r1", "th1", "Hi.", "a\x00b", "Hello.")
 		if row := checkpoints(t, s, "alice", 1)[0]; row.Preview != "ab" {
 			t.Errorf("preview %q", row.Preview)
+		}
+	})
+}
+
+func TestAThreadWhoseTitleOrPreviewHasANULSaves(t *testing.T) {
+	eachCheckpoints(t, func(t *testing.T, s CheckpointStore) {
+		said := []aguix.Message{msg("u1", "user", "a\x00b"), msg("a1", "assistant", "c\x00d")}
+		if err := s.SaveThread(context.Background(), "alice", "th1", said); err != nil {
+			t.Fatal(err)
+		}
+		if row := list(t, s, "alice", 1)[0]; row.Title != "ab" || row.Preview != "cd" {
+			t.Errorf("titled %q, previewed %q", row.Title, row.Preview)
+		}
+		if got, _, err := s.LoadThread(context.Background(), "alice", "th1"); err != nil || got[0].Text() != "a\x00b" {
+			t.Errorf("the thread lost its NUL: %+v %v", got, err)
 		}
 	})
 }

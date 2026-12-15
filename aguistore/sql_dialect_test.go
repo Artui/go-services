@@ -82,6 +82,14 @@ func TestEachDialectUpsertsInItsOwnWords(t *testing.T) {
 	}
 }
 
+func TestADialectWithRowLocksReadsForUpdate(t *testing.T) {
+	for d, want := range map[Dialect]string{SQLite: "", Postgres: " FOR UPDATE", MySQL: " FOR UPDATE"} {
+		if got := d.forUpdate(); got != want {
+			t.Errorf("%s: %q", d, got)
+		}
+	}
+}
+
 func TestEachDialectKeysCompareByteForByte(t *testing.T) {
 	for d, want := range map[Dialect]string{
 		SQLite:   "user_id TEXT NOT NULL",

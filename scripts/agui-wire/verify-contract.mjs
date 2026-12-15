@@ -50,15 +50,19 @@ function validator(file, pointer) {
 }
 
 // The directory's routes: GET agents/ answers the directory, GET inbox/ the
-// inbox. capabilities.json is one agent's AgentCapabilities as the directory
-// entry carries it, so it is checked as that entry's `capabilities` member, not
-// as the capabilities document (capabilities.schema.json), which go-services
-// does not serve. That pointer only asks for an object: verify-transcripts.mjs
-// checks its keys against @ag-ui/core's AgentCapabilitiesSchema.
+// inbox. A Runs handler's: GET runs/ answers the index, and resume/ and fork/ of
+// a run with nothing to continue the refusal. capabilities.json is one agent's
+// AgentCapabilities as the directory entry carries it, so it is checked as that
+// entry's `capabilities` member, not as the capabilities document
+// (capabilities.schema.json), which go-services does not serve. That pointer only
+// asks for an object: verify-transcripts.mjs checks its keys against
+// @ag-ui/core's AgentCapabilitiesSchema.
 const surfaces = {
   "agents.json": ["agents.schema.json", "/$defs/directory"],
   "inbox.json": ["agents.schema.json", "/$defs/inbox"],
   "capabilities.json": ["agents.schema.json", "/$defs/entry/properties/capabilities"],
+  "runs.json": ["runs.schema.json", "/$defs/index"],
+  "runs-missing.json": ["runs.schema.json", "/$defs/error"],
 };
 const exempt = {};
 

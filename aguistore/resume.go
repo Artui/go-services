@@ -16,22 +16,22 @@ type runRows interface {
 	runRow(ctx context.Context, userID, threadID string) (runID, status string, interrupts []byte, ok bool, err error)
 }
 
-// resumable checks that the thread is parked on runID and that in answers
-// every interrupt it parked on, answering the client when it does not. A run
-// row that names a run decides, since the inbox advertises the row's run;
-// without one the thread's log does.
-func (r *Runs) resumable(w http.ResponseWriter, ctx context.Context, userID string, in aguix.RunInput, runID string) bool {
-	parked, found, err := r.parkedRow(ctx, userID, in.ThreadID, runID)
+// parked is the interrupts the thread is parked on under runID, nil when it is
+// not parked there. A run row that names a run decides, since the inbox
+// advertises the row's run; without one the thread's log does.
+func (r *Runs) parked(ctx context.Context, userID, threadID, runID string) ([]string, error) {
+	parked, found, err := r.parkedRow(ctx, userID, threadID, runID)
 	if err == nil && !found {
-		parked, err = r.parkedLog(ctx, userID, in.ThreadID, runID)
+		parked, err = r.parkedLog(ctx, userID, threadID, runID)
 	}
-	if err != nil {
-		r.onError(err)
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return false
-	}
+	return parked, err
+}
+
+// answersPark checks that in answers every interrupt the thread is parked on
+// under runID, answering the client when it does not or parked is nil.
+func answersPark(w http.ResponseWriter, parked []string, in aguix.RunInput, runID string) bool {
 	if parked == nil {
-		writeError(w, http.StatusNotFound, "the thread has no run parked under that id")
+		noResumableRun(w, runID)
 		return false
 	}
 	unanswered := slices.DeleteFunc(parked, func(id string) bool {
