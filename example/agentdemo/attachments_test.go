@@ -74,7 +74,7 @@ func TestAnUploadedFileReachesTheModel(t *testing.T) {
 		"id": "u", "role": "user", "content": "What is this?", "metadata": map[string]any{"attachments": []any{ref}},
 	})
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/agent",
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/agent/",
 		bytes.NewReader([]byte(`{"threadId":"t","runId":"r","messages":[`+string(message)+`]}`))))
 	if len(saw) != 1 || saw[0] != "image/png:"+string(png) {
 		t.Errorf("the model saw %q; response %s", saw, rec.Body)

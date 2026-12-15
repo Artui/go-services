@@ -43,6 +43,26 @@
 //	threads := aguistore.Handler(store, userID, aguistore.WithRuns(live))
 //
 // Under WithRuns a waiting thread's row also names the run_id to resume.
+//
+// WithCheckpoints has the same handler list a user's runs, fork one and resume
+// a finished one, for the web component's data-runs-url (see Runs.Handler). It
+// keeps what each run left its thread with, so the store stays the one the
+// agent saves to: a run saved elsewhere is listed and cannot be continued.
+// Mounted at /agent/ as here, the attribute is /agent/runs/. The page needs
+// data-threads-url too, where the component reads a fork back, and the component
+// at 0.42.0 or later, whose fork opens a new conversation:
+//
+//	live := aguistore.NewRuns(store, userID, aguistore.WithCheckpoints())
+//	runs, _ := live.Handler(agent)
+//	mux.Handle("/agent/", runs)
+//
+// A point lasts as long as its thread, so a turn the user edited away can still
+// be forked until the thread is deleted. Runs made before the option are not
+// listed. Upgrade every process that shares the database before turning it on:
+// one on a release before v0.6.0 deletes a thread and leaves its points. With
+// WithMemory, a fork files the turns it shares again, so a search can return
+// them twice and deleting the source leaves the fork's copy.
+//
 // Directory lists the agents a user may reach at GET agents/, with the
 // capabilities each declares, and merges their threads into one inbox at GET
 // inbox/, newest first. Mount it once; each DirectoryAgent's ThreadsURL is

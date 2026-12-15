@@ -206,12 +206,13 @@ the contract. This is go-services' profile, by the contract's levels:
 | 0 | `run` | `aguix.Handler` over `aguiadk`'s agent, or `aguistore`'s `Runs.Handler` |
 | 1 | `threads`, with `read/` | `aguistore.Handler`; `read/` and each row's status when the store is a `RunStore` |
 | 2 | `thread-runs`: `events/`, `cancel/` | `aguistore.Handler`: `events/` when the store is a `RunLog`, `cancel/` under `WithRuns`. Not `tasks/` |
+| 2 | `runs`: the index, `resume/`, `fork/` | `Runs.Handler` under `WithCheckpoints`, so `data-runs-url` is its URL followed by `runs/` |
 | 3 | `attachments` | `aguistore.Attachments` |
 | -- | agents directory and inbox | `aguistore.Directory`, at `agents/` and `inbox/`; a `Resumable` agent's waiting row names the `run_id` its endpoint's `resume/<run_id>/` (`Runs.Handler`) answers in place |
 
-Not served: the `threads` surface's `children/`; the `runs` surface (its index
-and `fork/`), so `data-runs-url` stays unset; `transcribe`, `tools`, `skills`,
-every level 4 surface, and the capabilities document. A directory entry's
+Not served: the `threads` surface's `children/`; `transcribe`, `tools`, `skills`,
+every level 4 surface, and the capabilities document. Without `WithCheckpoints`
+the `runs` surface is not served either, and `data-runs-url` stays unset. A directory entry's
 `runs_url`, `tools_url`, `skills_url`, `transcribe_url`, `skill_editor_url` and
 `routines_url` are null unless the host points them at a route of its own;
 `capabilities_url` and `connectors_url` are absent, since `DirectoryAgent` has

@@ -64,7 +64,7 @@ func TestPickingTheSkillGivesTheModelItsInstructions(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/agent", bytes.NewReader([]byte(
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/agent/", bytes.NewReader([]byte(
 		`{"threadId":"t","runId":"r","messages":[{"id":"u","role":"user","content":"/overdue-loans"}]}`))))
 	if !strings.Contains(told, "# Skill: overdue-loans") || !strings.Contains(told, "oldest first") {
 		t.Errorf("the model was told %q; response %s", told, rec.Body)
