@@ -438,6 +438,21 @@ func TestAPromptWithANULSaves(t *testing.T) {
 	})
 }
 
+func TestAThreadWhoseTitleOrPreviewHasANULSaves(t *testing.T) {
+	eachCheckpoints(t, func(t *testing.T, s CheckpointStore) {
+		said := []aguix.Message{msg("u1", "user", "a\x00b"), msg("a1", "assistant", "c\x00d")}
+		if err := s.SaveThread(context.Background(), "alice", "th1", said); err != nil {
+			t.Fatal(err)
+		}
+		if row := list(t, s, "alice", 1)[0]; row.Title != "ab" || row.Preview != "cd" {
+			t.Errorf("titled %q, previewed %q", row.Title, row.Preview)
+		}
+		if got, _, err := s.LoadThread(context.Background(), "alice", "th1"); err != nil || got[0].Text() != "a\x00b" {
+			t.Errorf("the thread lost its NUL: %+v %v", got, err)
+		}
+	})
+}
+
 func TestConcurrentSavesOfOneThreadEachLeaveTheirPoint(t *testing.T) {
 	eachCheckpoints(t, func(t *testing.T, s CheckpointStore) {
 		if s, ok := s.(*SQL); ok && s.cfg.dialect == SQLite {

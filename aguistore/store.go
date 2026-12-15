@@ -101,13 +101,19 @@ func previewFrom(messages []aguix.Message) string {
 	return ""
 }
 
-// clean is a message's string content with its whitespace collapsed; content
-// in parts or an object has none, as the client reads it.
+// clean is a message's string content on one line; content in parts or an
+// object has none, as the client reads it.
 func clean(m aguix.Message) string {
 	if len(m.Content) == 0 || m.Content[0] != '"' {
 		return ""
 	}
-	return strings.Join(strings.Fields(m.Text()), " ")
+	return oneLine(m.Text())
+}
+
+// oneLine collapses text's whitespace and drops any NUL, which a Postgres text
+// column refuses.
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(text, "\x00", "")), " ")
 }
 
 func truncate(text string, limit int) string {
