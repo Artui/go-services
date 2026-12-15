@@ -12,15 +12,17 @@ import (
 	"github.com/Artui/go-services/aguix"
 )
 
-// SQL is a RunStore, a RunLog and an AttachmentStore over database/sql tables:
-// aguistore_threads for the messages, aguistore_runs for the run status,
-// aguistore_logs and aguistore_log_events for each thread's run log, and
-// aguistore_attachments for uploaded files, bytes and all. OpenSQL creates any that is
-// missing, so a database an earlier aguistore made gains the newer ones.
+// SQL is a RunStore, a RunLog, an AttachmentStore and a CheckpointStore over
+// database/sql tables: aguistore_threads for the messages, aguistore_runs for
+// the run status, aguistore_logs and aguistore_log_events for each thread's run
+// log, aguistore_attachments for uploaded files, bytes and all, and
+// aguistore_checkpoints and aguistore_checkpoint_messages for what each run left
+// its thread with. OpenSQL creates any that is missing, so a database an earlier
+// aguistore made gains the newer ones.
 //
 // It speaks SQLite unless WithDialect names Postgres or MySQL. A save is one
-// statement, so concurrent runs on a thread each land whole, the later one
-// winning. A list is ordered by the query alone: newest first, then by thread
+// statement, or one transaction when it also writes a run's point, so concurrent
+// runs on a thread each land whole, the later one winning. A list is ordered by the query alone: newest first, then by thread
 // id byte for byte, as the Memory store orders it.
 type SQL struct {
 	db  *sql.DB
@@ -73,6 +75,21 @@ func schemas(d Dialect) []string {
 	data ` + blob + ` NOT NULL,
 	created_at BIGINT NOT NULL,
 	PRIMARY KEY (user_id, attachment_id)
+)`, `CREATE TABLE IF NOT EXISTS aguistore_checkpoints (
+	user_id ` + key + ` NOT NULL,
+	run_id ` + key + ` NOT NULL,
+	thread_id ` + key + ` NOT NULL,
+	parent_run_id ` + text + ` NOT NULL,
+	started_at BIGINT NOT NULL,
+	preview ` + text + ` NOT NULL,
+	point ` + text + `,
+	PRIMARY KEY (user_id, run_id)
+)`, `CREATE TABLE IF NOT EXISTS aguistore_checkpoint_messages (
+	user_id ` + key + ` NOT NULL,
+	thread_id ` + key + ` NOT NULL,
+	digest ` + key + ` NOT NULL,
+	message ` + text + ` NOT NULL,
+	PRIMARY KEY (user_id, thread_id, digest)
 )`}
 }
 
@@ -85,6 +102,11 @@ func OpenSQL(ctx context.Context, db *sql.DB, opts ...Option) (*SQL, error) {
 		}
 	}
 	return &SQL{db: db, cfg: cfg}, nil
+}
+
+// execer is the database, or a transaction on it.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 // q renders a statement in the store's dialect.
@@ -106,21 +128,46 @@ func (s *SQL) LoadThread(ctx context.Context, userID, threadID string) ([]aguix.
 	return messages, err == nil, err
 }
 
-// SaveThread upserts the thread, leaving a stored title as it is.
+// SaveThread upserts the thread, leaving a stored title as it is, and writes
+// the point of the run ctx names, if it names one, in the same transaction.
 func (s *SQL) SaveThread(ctx context.Context, userID, threadID string, messages []aguix.Message) error {
 	encoded, err := json.Marshal(messages)
 	if err != nil {
 		return fmt.Errorf("aguistore: encoding the thread: %w", err)
 	}
-	_, err = s.db.ExecContext(ctx, s.q(`INSERT INTO aguistore_threads
-		(user_id, thread_id, title, preview, messages, updated_at) VALUES (?, ?, ?, ?, ?, ?)`+
-		s.cfg.dialect.upsert("user_id", "thread_id")+
-		`preview = excluded.preview, messages = excluded.messages, updated_at = excluded.updated_at`),
-		userID, threadID, titleFrom(messages), previewFrom(messages), string(encoded), s.cfg.now().UnixMicro())
+	upsert := s.q(`INSERT INTO aguistore_threads
+		(user_id, thread_id, title, preview, messages, updated_at) VALUES (?, ?, ?, ?, ?, ?)` +
+		s.cfg.dialect.upsert("user_id", "thread_id") +
+		`preview = excluded.preview, messages = excluded.messages, updated_at = excluded.updated_at`)
+	row := []any{userID, threadID, titleFrom(messages), previewFrom(messages), string(encoded), s.cfg.now().UnixMicro()}
+	runID := CheckpointRun(ctx)
+	if runID == "" {
+		_, err = s.db.ExecContext(ctx, upsert, row...)
+	} else {
+		err = s.inTx(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, upsert, row...); err != nil {
+				return err
+			}
+			return s.savePoint(ctx, tx, userID, threadID, runID, messages)
+		})
+	}
 	if err != nil {
 		return fmt.Errorf("aguistore: saving the thread: %w", err)
 	}
 	return nil
+}
+
+// inTx runs fn in one transaction, rolled back when it fails.
+func (s *SQL) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ListThreads returns the user's threads, newest first.
@@ -204,17 +251,31 @@ func (s *SQL) exists(ctx context.Context, userID, threadID, doing string) error 
 	return nil
 }
 
-// DeleteThread removes the thread, its run status and its run log, after its
-// memory when WithMemory names one.
+// DeleteThread removes the thread, its points, its run status and its run log,
+// after its memory when WithMemory names one. The thread and its points go
+// together or not at all. A run still going can save the thread again after,
+// with no point, since its row is gone.
 func (s *SQL) DeleteThread(ctx context.Context, userID, threadID string) error {
 	if err := s.cfg.forget(ctx, userID, threadID); err != nil {
 		return err
 	}
-	for _, table := range []string{"aguistore_threads", "aguistore_runs", "aguistore_logs", "aguistore_log_events"} {
-		if _, err := s.db.ExecContext(ctx,
-			s.q(`DELETE FROM `+table+` WHERE user_id = ? AND thread_id = ?`), userID, threadID); err != nil {
-			return fmt.Errorf("aguistore: deleting the thread: %w", err)
+	remove := func(db execer, tables ...string) error {
+		for _, table := range tables {
+			if _, err := db.ExecContext(ctx,
+				s.q(`DELETE FROM `+table+` WHERE user_id = ? AND thread_id = ?`), userID, threadID); err != nil {
+				return err
+			}
 		}
+		return nil
+	}
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		return remove(tx, "aguistore_threads", "aguistore_checkpoints", "aguistore_checkpoint_messages")
+	})
+	if err == nil {
+		err = remove(s.db, "aguistore_runs", "aguistore_logs", "aguistore_log_events")
+	}
+	if err != nil {
+		return fmt.Errorf("aguistore: deleting the thread: %w", err)
 	}
 	return nil
 }
