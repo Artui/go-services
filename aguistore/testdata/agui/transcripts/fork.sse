@@ -1,0 +1,9 @@
+data: {"type":"RUN_STARTED","threadId":"th2","runId":"r3","parentRunId":"r1"}
+
+data: {"type":"TEXT_MESSAGE_START","messageId":"a-r3","role":"assistant"}
+
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"a-r3","delta":"Re: Smaller"}
+
+data: {"type":"TEXT_MESSAGE_END","messageId":"a-r3"}
+
+data: {"type":"RUN_FINISHED","threadId":"th2","runId":"r3"}

@@ -18,8 +18,9 @@ import (
 //
 // Endpoint and each URL are where the host serves that route, an empty URL
 // listed as null. ThreadsURL is where Handler is mounted for Store; RunsURL is
-// a runs index, which this module does not serve, so leave it empty unless
-// the host serves one. Endpoint is a Runs handler when Resumable is set.
+// the runs index, Endpoint followed by runs/ when Endpoint is a Runs handler
+// with WithCheckpoints, and otherwise empty unless the host serves one. Endpoint
+// is a Runs handler when Resumable is set.
 type DirectoryAgent struct {
 	ID          string
 	Name        string

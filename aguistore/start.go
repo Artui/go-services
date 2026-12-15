@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -40,21 +39,41 @@ func WithMaxBodyBytes(limit int64) RunsOption {
 //     on after its client leaves. Its response streams the run while the
 //     client stays, and its log replays it after;
 //   - POST /resume/<run_id>/ answers the run the thread is parked on: 404
-//     unless it is parked on run_id (the store's run status decides where it
-//     names a run, otherwise the thread's log), 400 naming in "unanswered"
-//     each interrupt its resume leaves out, and otherwise a run whose
-//     RUN_STARTED carries parentRunId: run_id. An agent such as aguiadk's
+//     {"error", "run_id"} unless it is parked on run_id (the store's run status
+//     decides where it names a run, otherwise the thread's log), 400 naming in
+//     "unanswered" each interrupt its resume leaves out, and otherwise a run
+//     whose RUN_STARTED carries parentRunId: run_id. An agent such as aguiadk's
 //     bridge rebuilds a resume from the stored thread.
 //
+// With WithCheckpoints it also serves the web component's runs surface, whose
+// data-runs-url is this handler's URL followed by runs/:
+//
+//   - GET /runs/ lists {"runs": [{run_id, thread_id, parent_run_id,
+//     started_at, continuable, preview}]}, the user's newest 50;
+//   - POST /resume/<run_id>/ with no resume entries, for a run the thread is not
+//     parked on, starts a run on run_id's own thread from the messages run_id
+//     left there, followed by each user message posted that they do not hold.
+//     The thread is then cut to those messages and the new exchange;
+//   - POST /fork/<run_id>/ starts the same run on a thread the store does not
+//     hold, and leaves run_id's as it was. A thread the store holds answers 409
+//     {"error", "run_id", "thread_id"}, naming run_id.
+//
+// Either answers 404 {"error", "run_id"} for a run the user does not have or
+// that left no point, 409 for a runId that is run_id, and 400 for no new user
+// message. Without WithCheckpoints every fork is that 404.
+//
 // The path is matched from its end, so the handler serves with or without
-// http.StripPrefix. An anonymous run is neither claimed nor detached, and a
-// resume refuses one with 401, or 403 for an error wrapping
+// http.StripPrefix. An anonymous run is neither claimed nor detached, and the
+// index, a resume and a fork refuse one with 401, or 403 for an error wrapping
 // services.ErrPermission. The claim is this process's, as the run is: a start
 // served by another process is not refused. Pass neither aguix.WithObserver nor
 // aguix.WithOnFinish in opts, as the log needs both.
 func (r *Runs) Handler(agent aguix.Agent, opts ...aguix.Option) (http.Handler, error) {
 	if agent == nil {
 		return nil, errors.New("aguistore: Handler needs an agent")
+	}
+	if r.keepPoints && r.checkpoints == nil {
+		return nil, errors.New("aguistore: WithCheckpoints needs a CheckpointStore")
 	}
 	opts = slices.Concat(opts, r.Options(), []aguix.Option{aguix.WithMaxBodyBytes(r.maxBody)})
 	attached, _ := aguix.Handler(r.Agent(agent), opts...)
@@ -69,18 +88,24 @@ type front struct {
 }
 
 func (f *front) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	parent, resume := resumeTarget(req.URL.Path)
+	route, parent := runRoute(req.URL.Path)
 	user, err := f.runs.userID(req.Context())
-	if req.Method != http.MethodPost || (!resume && (err != nil || user == "")) {
+	lists := route == routeRuns && req.Method == http.MethodGet && f.runs.checkpoints != nil
+	anonymous := err != nil || user == ""
+	if !lists && (req.Method != http.MethodPost || parent == "" && anonymous) {
 		f.attached.ServeHTTP(w, req)
 		return
 	}
-	if err != nil || user == "" {
+	if anonymous {
 		status := http.StatusUnauthorized
 		if errors.Is(err, services.ErrPermission) {
 			status = http.StatusForbidden
 		}
 		writeError(w, status, http.StatusText(status))
+		return
+	}
+	if lists {
+		f.runs.index(w, req.Context(), user)
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, f.runs.maxBody))
@@ -89,8 +114,12 @@ func (f *front) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "the run input could not be read", http.StatusBadRequest)
 		return
 	}
-	if resume && !f.runs.resumable(w, req.Context(), user, in, parent) {
-		return
+	if parent != "" {
+		from, ok := f.runs.continues(w, req.Context(), user, in, route, parent)
+		if !ok {
+			return
+		}
+		req = req.WithContext(context.WithValue(req.Context(), continuationKey{}, from))
 	}
 	key := [2]string{user, in.ThreadID}
 	run, ok := f.runs.claim(user, in.ThreadID, in.RunID, parent)
@@ -98,6 +127,11 @@ func (f *front) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"error": "the thread has a run in progress", "thread_id": in.ThreadID, "run_id": run.runID,
 		})
+		return
+	}
+	// Checked under the claim, so of two forks into one thread one starts.
+	if route == routeFork && !f.runs.forkable(w, req.Context(), user, in.ThreadID, parent) {
+		f.runs.release(key, run)
 		return
 	}
 	req.Body = io.NopCloser(bytes.NewReader(body))
@@ -136,15 +170,6 @@ func (f *front) detach(w http.ResponseWriter, req *http.Request, parent string, 
 	out.leave()
 }
 
-// resumeTarget reads the run id a path ending in resume/<run_id>/ names.
-func resumeTarget(path string) (string, bool) {
-	parts := strings.Split(strings.TrimSuffix(path, "/"), "/")
-	if n := len(parts); n >= 2 && parts[n-2] == "resume" && parts[n-1] != "" {
-		return parts[n-1], true
-	}
-	return "", false
-}
-
 // detaches reports a run input asking to outlive its request.
 func detaches(in aguix.RunInput) bool {
 	var props struct {
@@ -181,7 +206,7 @@ func (r *Runs) release(key [2]string, run *liveRun) {
 }
 
 // relay hands a run's frames to its client while the client stays, stamping
-// RUN_STARTED with the run it resumes. A detached relay hides the client's
+// RUN_STARTED with the run it continues. A detached relay hides the client's
 // leaving from the run, which goes on without it.
 type relay struct {
 	mu       sync.Mutex
