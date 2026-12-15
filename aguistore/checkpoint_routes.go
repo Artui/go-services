@@ -3,6 +3,7 @@ package aguistore
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -14,7 +15,8 @@ import (
 // Runs.Handler list the runs, fork one and resume a finished one. The log given
 // NewRuns must be a CheckpointStore, as Memory and SQL are, and the one the
 // agent saves its threads to: with aguiadk, the store WithThreadStore names. A
-// run saved elsewhere is listed and cannot be continued.
+// run saved elsewhere is listed and cannot be continued. A run posted under an
+// id the user's earlier run had takes over that run's row.
 func WithCheckpoints() RunsOption {
 	return func(r *Runs) { r.keepPoints = true }
 }
@@ -47,10 +49,15 @@ const (
 	routeRuns   = "runs"
 )
 
-// runRoute reads the route a path ends in, with the run id that resume/<run_id>/
-// and fork/<run_id>/ name; a path ending in none of them is the endpoint's own.
-func runRoute(path string) (route, runID string) {
-	parts := strings.Split(strings.TrimSuffix(path, "/"), "/")
+// runRoute reads the route an escaped path ends in, with the run id that
+// resume/<run_id>/ and fork/<run_id>/ name; a path ending in none of them is the
+// endpoint's own. The path is split before it is unescaped, as an id may hold a
+// slash and a run posted to no route starts from the messages posted alone.
+func runRoute(escaped string) (route, runID string) {
+	parts := strings.Split(strings.TrimSuffix(escaped, "/"), "/")
+	for i, part := range parts {
+		parts[i], _ = url.PathUnescape(part) // URL.EscapedPath answers a valid escaping
+	}
 	n := len(parts)
 	if n >= 2 && parts[n-1] != "" && (parts[n-2] == routeResume || parts[n-2] == routeFork) {
 		return parts[n-2], parts[n-1]
@@ -176,6 +183,8 @@ func (r *Runs) startFrom(ctx context.Context, userID string, in aguix.RunInput) 
 	if from.turn != nil {
 		in.Messages, in.Resume = slices.Concat(from.point, from.turn), nil
 	}
+	// A run the agent starts under ctx is not this continuation.
+	ctx = context.WithValue(ctx, continuationKey{}, continuation{})
 	if r.checkpoints == nil || userID == "" {
 		return ctx, in
 	}

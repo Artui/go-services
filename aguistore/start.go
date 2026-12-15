@@ -88,7 +88,7 @@ type front struct {
 }
 
 func (f *front) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	route, parent := runRoute(req.URL.Path)
+	route, parent := runRoute(req.URL.EscapedPath())
 	user, err := f.runs.userID(req.Context())
 	lists := route == routeRuns && req.Method == http.MethodGet && f.runs.checkpoints != nil
 	anonymous := err != nil || user == ""
@@ -129,17 +129,22 @@ func (f *front) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		})
 		return
 	}
+	detached := false
+	defer func() {
+		if !detached {
+			f.runs.release(key, run)
+		}
+	}()
 	// Checked under the claim, so of two forks into one thread one starts.
 	if route == routeFork && !f.runs.forkable(w, req.Context(), user, in.ThreadID, parent) {
-		f.runs.release(key, run)
 		return
 	}
 	req.Body = io.NopCloser(bytes.NewReader(body))
 	if f.runs.detachFor > 0 && detaches(in) {
+		detached = true // the run's goroutine releases the thread
 		f.detach(w, req, parent, key, run)
 		return
 	}
-	defer f.runs.release(key, run)
 	if parent != "" {
 		w = &relay{w: w, attached: true, parent: parent}
 	}

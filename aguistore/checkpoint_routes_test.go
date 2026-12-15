@@ -451,6 +451,83 @@ func TestARefusalForAMissingRunIsTheContracts(t *testing.T) {
 	writeDirectoryFixture(t, "runs-missing.json", []byte(body))
 }
 
+func TestARunIDHoldingASlashIsContinued(t *testing.T) {
+	r, agent := newThreadedRig(t, NewMemory())
+	r.run(t, "alice", runInput("th1", "team/r1", prompt("u1", "Plan")))
+	r.refused(t, "/agent/fork/team%2Fr0/", "alice", runInput("th2", "r2", prompt("u2", "More")),
+		http.StatusNotFound, noRun("team/r0"))
+	body := r.continued(t, "/agent/fork/team%2Fr1/", "alice", runInput("th2", "r2", prompt("u2", "More")))
+	if !strings.Contains(body, `"parentRunId":"team/r1"`) {
+		t.Errorf("the fork names another parent:\n%s", body)
+	}
+	want(t, "the fork was given", agent.seen("r2"), "Plan", "Re: Plan", "More")
+	r.continued(t, "/agent/resume/team%2Fr1/", "alice", runInput("th1", "r3", prompt("u3", "Less")))
+	want(t, "the resumed thread", r.thread(t, "alice", "th1"), "Plan", "Re: Plan", "Less", "Re: Less")
+}
+
+func TestTheRoutesAreReadFromThePathsEnd(t *testing.T) {
+	for path, want := range map[string][2]string{
+		"/agent/runs/": {"runs"}, "/runs": {"runs"}, "runs/": {"runs"},
+		"/agent/fork/r1/": {"fork", "r1"}, "fork/r1": {"fork", "r1"}, "/resume/a%2Fb%20c/": {"resume", "a/b c"},
+		"/fork/runs/": {"fork", "runs"}, "/agent/": {}, "/": {}, "": {}, "/fork/": {}, "/fork//": {}, "/r1/fork/": {},
+	} {
+		if route, runID := runRoute(path); route != want[0] || runID != want[1] {
+			t.Errorf("%q reads as %q %q, want %q", path, route, runID, want)
+		}
+	}
+}
+
+// subRuns is an agent that hands a question of its own to another Runs's agent.
+type subRuns struct{ inner aguix.Agent }
+
+func (a subRuns) Run(ctx context.Context, _ aguix.RunInput, out *aguix.Stream) error {
+	return a.inner.Run(ctx, aguix.RunInput{
+		ThreadID: "sub", RunID: "s1", Messages: []aguix.Message{msg("s1", "user", "Sub question")},
+	}, out)
+}
+
+func TestARunInsideAForkIsNotSeededFromIt(t *testing.T) {
+	s, inner := NewMemory(), NewMemory()
+	saveRun(t, s, "alice", "th1", "r1", msg("u1", "user", "Plan"), msg("a1", "assistant", "A plan."))
+	agent := &threaded{store: inner, saw: map[string][]string{}}
+	r := newServedRig(t, s, subRuns{NewRuns(inner, userFromContext, WithCheckpoints()).Agent(agent)}, WithCheckpoints())
+	r.continued(t, "/agent/fork/r1/", "alice", runInput("th2", "r2", prompt("u2", "More")))
+	want(t, "the inner agent was given", agent.seen("s1"), "Sub question")
+	if got, err := inner.ListCheckpoints(context.Background(), "alice", 10); err != nil || len(got) != 1 || got[0].ParentRunID != "" {
+		t.Errorf("the inner runs %+v %v", got, err)
+	}
+}
+
+// panicsOnce is a store whose first LoadThread panics.
+type panicsOnce struct {
+	*Memory
+	panicked *atomic.Bool
+}
+
+func (s panicsOnce) LoadThread(ctx context.Context, userID, threadID string) ([]aguix.Message, bool, error) {
+	if s.panicked.CompareAndSwap(false, true) {
+		panic(http.ErrAbortHandler)
+	}
+	return s.Memory.LoadThread(ctx, userID, threadID)
+}
+
+func TestAForkWhoseStorePanicsLetsItsThreadGo(t *testing.T) {
+	r, agent := newThreadedRig(t, panicsOnce{NewMemory(), new(atomic.Bool)})
+	r.run(t, "alice", runInput("th1", "r1", prompt("u1", "Plan")))
+	fork := runInput("th2", "r2", prompt("u2", "More"))
+	req, err := http.NewRequest(http.MethodPost, r.server.URL+"/agent/fork/r1/", strings.NewReader(fork))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-User", "alice")
+	if resp, err := r.server.Client().Do(req); err == nil {
+		_ = resp.Body.Close()
+		t.Fatalf("the panic answered %d", resp.StatusCode)
+	}
+	r.continued(t, "/agent/fork/r1/", "alice", fork)
+	want(t, "the agent was given", agent.seen("r2"), "Plan", "Re: Plan", "More")
+}
+
 func TestAContinuationUnderItsSourcesIDIsAConflict(t *testing.T) {
 	r, agent := newThreadedRig(t, NewMemory())
 	r.run(t, "alice", runInput("th1", "r1", prompt("u1", "Plan")))

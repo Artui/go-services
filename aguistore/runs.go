@@ -66,8 +66,9 @@ func newLiveRun(runID string) *liveRun {
 type RunsOption func(*Runs)
 
 // WithLogErrors hands fn every error writing or reading the log or the
-// checkpoints, and a detached run's panic: a run never fails for either, so its
-// replay may then miss frames the client saw, and the runs index the run.
+// checkpoints, and a detached run's panic. A run never fails for a store error,
+// so its replay may then miss frames the client saw, and the runs index may miss
+// the run.
 func WithLogErrors(fn func(error)) RunsOption {
 	return func(r *Runs) { r.onError = fn }
 }
