@@ -259,6 +259,10 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, user, id string) 
 		notAllowed(w, "POST")
 		return
 	}
+	if unstorable(id) {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
 	if err := h.runs.MarkRead(r.Context(), user, id); err != nil {
 		storeError(w, err)
 		return
@@ -281,6 +285,10 @@ func matches(header, etag string) bool {
 func (h *handler) detail(w http.ResponseWriter, r *http.Request, user, id string) {
 	switch r.Method {
 	case http.MethodGet:
+		if unstorable(id) {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
 		messages, ok, err := h.store.LoadThread(r.Context(), user, id)
 		if err != nil {
 			storeError(w, err)
@@ -304,12 +312,20 @@ func (h *handler) detail(w http.ResponseWriter, r *http.Request, user, id string
 		if utf8.RuneCountInString(title) > maxTitle {
 			title = string([]rune(title)[:maxTitle])
 		}
+		if unstorable(id) {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
 		if err := h.store.RenameThread(r.Context(), user, id, title); err != nil {
 			storeError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"thread_id": id, "title": title})
 	case http.MethodDelete:
+		if unstorable(id) {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if err := h.store.DeleteThread(r.Context(), user, id); err != nil {
 			storeError(w, err)
 			return

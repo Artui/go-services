@@ -41,6 +41,10 @@ func (h *handler) events(w http.ResponseWriter, r *http.Request, user, id string
 		writeError(w, http.StatusBadRequest, "after must be a whole number")
 		return
 	}
+	if unstorable(id) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "the thread has no run", "thread_id": id})
+		return
+	}
 	if strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 		if f, ok := w.(http.Flusher); ok {
 			h.replay(w, f, r, user, id, after)
