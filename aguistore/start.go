@@ -63,6 +63,10 @@ func WithMaxBodyBytes(limit int64) RunsOption {
 // that left no point, 409 for a runId that is run_id, and 400 for no new user
 // message. Without WithCheckpoints every fork is that 404.
 //
+// A run whose body is not UTF-8, or whose threadId or runId holds a NUL, is
+// refused with 400, signed in or not, and a run_id in a path that is not text
+// is the 404 of a run the user does not have.
+//
 // The path is matched from its end, so the handler serves with or without
 // http.StripPrefix. An anonymous run is neither claimed nor detached, and the
 // index, a resume and a fork refuse one with 401, or 403 for an error wrapping
@@ -82,6 +86,24 @@ func (r *Runs) Handler(agent aguix.Agent, opts ...aguix.Option) (http.Handler, e
 	return &front{runs: r, attached: attached, detached: detached}, nil
 }
 
+const badText = "the run input must be UTF-8, and its threadId and runId hold no NUL"
+
+func textual(body []byte, in aguix.RunInput) bool {
+	return utf8.Valid(body) && !unstorable(in.ThreadID) && !unstorable(in.RunID)
+}
+
+// textual refuses a run that reaches no check of its own, restoring its body for the agent.
+func (r *Runs) textual(w http.ResponseWriter, req *http.Request) bool {
+	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, r.maxBody))
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	var in aguix.RunInput
+	if err != nil || json.Unmarshal(body, &in) != nil || textual(body, in) {
+		return true
+	}
+	http.Error(w, badText, http.StatusBadRequest)
+	return false
+}
+
 type front struct {
 	runs     *Runs
 	attached http.Handler
@@ -94,6 +116,9 @@ func (f *front) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	lists := route == routeRuns && req.Method == http.MethodGet && f.runs.checkpoints != nil
 	anonymous := err != nil || user == ""
 	if !lists && (req.Method != http.MethodPost || parent == "" && anonymous) {
+		if req.Method == http.MethodPost && !f.runs.textual(w, req) {
+			return
+		}
 		f.attached.ServeHTTP(w, req)
 		return
 	}
@@ -115,8 +140,8 @@ func (f *front) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "the run input could not be read", http.StatusBadRequest)
 		return
 	}
-	if !utf8.Valid(body) || unstorable(in.ThreadID) || unstorable(in.RunID) {
-		http.Error(w, "a threadId and a runId must be text without a NUL", http.StatusBadRequest)
+	if !textual(body, in) {
+		http.Error(w, badText, http.StatusBadRequest)
 		return
 	}
 	if unstorable(parent) {

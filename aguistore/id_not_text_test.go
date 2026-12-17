@@ -2,6 +2,7 @@ package aguistore
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -53,9 +54,13 @@ func TestARunWhoseIDsAreNotTextIsRefusedWith400(t *testing.T) {
 			runInput("th1", `a\u0000b`, prompt("u1", "Plan")),
 			runInput("th1\xff", "r1", prompt("u1", "Plan")),
 			runInput("th1", "r1\xff", prompt("u1", "Plan")),
+			strings.Replace(runInput("th1", "r1", prompt("u1", "PXn")), "X", "\xff", 1),
 		} {
-			if status, _, body := r.read(t, http.MethodPost, "/agent/", "alice", input); status != http.StatusBadRequest {
-				t.Errorf("%q answered %d %s, want 400", input, status, body)
+			for _, user := range []string{"alice", ""} {
+				status, _, body := r.read(t, http.MethodPost, "/agent/", user, input)
+				if status != http.StatusBadRequest || !strings.Contains(body, "must be UTF-8") {
+					t.Errorf("%q as %q answered %d %s, want 400 naming UTF-8", input, user, status, body)
+				}
 			}
 		}
 		if agent.started() != 0 {

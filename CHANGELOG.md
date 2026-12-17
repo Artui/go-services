@@ -902,7 +902,7 @@ whose `agui-conformance --writes` passes the `runs` surface against it.
   thread or run id in a path holding a NUL or invalid UTF-8 is one the store
   does not hold (404, or 204 for a delete) rather than a Postgres 500, and a
   run whose `threadId` or `runId` holds one, or whose body is not UTF-8, is
-  refused with 400. Ids are never cleaned, as two would become one.
+  refused with 400, signed in or not. Ids are never cleaned, as two would become one.
 
 ### Changed
 
