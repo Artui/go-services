@@ -121,6 +121,12 @@ func columnText(text string) string {
 	return strings.ToValidUTF8(strings.ReplaceAll(text, "\x00", ""), "\uFFFD")
 }
 
+// unstorable reports an id a text column refuses (a NUL, invalid UTF-8): no
+// store holds it, and it is never cleaned, as two ids would become one.
+func unstorable(id string) bool {
+	return strings.ContainsRune(id, 0) || !utf8.ValidString(id)
+}
+
 func truncate(text string, limit int) string {
 	if utf8.RuneCountInString(text) <= limit {
 		return text

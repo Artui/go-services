@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	services "github.com/Artui/go-services"
 	"github.com/Artui/go-services/aguix"
@@ -112,6 +113,14 @@ func (f *front) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	var in aguix.RunInput
 	if err != nil || json.Unmarshal(body, &in) != nil || in.ThreadID == "" || in.RunID == "" {
 		http.Error(w, "the run input could not be read", http.StatusBadRequest)
+		return
+	}
+	if !utf8.Valid(body) || unstorable(in.ThreadID) || unstorable(in.RunID) {
+		http.Error(w, "a threadId and a runId must be text without a NUL", http.StatusBadRequest)
+		return
+	}
+	if unstorable(parent) {
+		noResumableRun(w, parent)
 		return
 	}
 	if parent != "" {
