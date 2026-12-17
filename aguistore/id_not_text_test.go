@@ -68,3 +68,16 @@ func TestARunWhoseIDsAreNotTextIsRefusedWith400(t *testing.T) {
 		}
 	})
 }
+
+func TestAnAnonymousRunOverTheCapIsRefusedLikeASignedInOne(t *testing.T) {
+	r, agent := newThreadedRig(t, NewMemory(), WithMaxBodyBytes(200))
+	input := runInput("th1", "r1", prompt("u1", "Plan")) + strings.Repeat(" ", 300)
+	for _, user := range []string{"alice", ""} {
+		if status, _, body := r.read(t, http.MethodPost, "/agent/", user, input); status != http.StatusBadRequest {
+			t.Errorf("as %q answered %d %s, want 400", user, status, body)
+		}
+	}
+	if agent.started() != 0 {
+		t.Error("a refused run started")
+	}
+}

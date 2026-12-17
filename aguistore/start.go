@@ -95,9 +95,13 @@ func textual(body []byte, in aguix.RunInput) bool {
 // textual refuses a run that reaches no check of its own, restoring its body for the agent.
 func (r *Runs) textual(w http.ResponseWriter, req *http.Request) bool {
 	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, r.maxBody))
+	if err != nil {
+		http.Error(w, "the run input could not be read", http.StatusBadRequest)
+		return false
+	}
 	req.Body = io.NopCloser(bytes.NewReader(body))
 	var in aguix.RunInput
-	if err != nil || json.Unmarshal(body, &in) != nil || textual(body, in) {
+	if json.Unmarshal(body, &in) != nil || textual(body, in) {
 		return true
 	}
 	http.Error(w, badText, http.StatusBadRequest)
