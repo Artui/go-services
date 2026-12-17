@@ -7,9 +7,9 @@ require (
 	github.com/Artui/go-services/aguix v0.7.2
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/jackc/pgx/v5 v5.13.0
-	golang.org/x/text v0.44.0
-	google.golang.org/adk/v2 v2.9.0
-	google.golang.org/genai v1.80.0
+	golang.org/x/text v0.45.0
+	google.golang.org/adk/v2 v2.9.1
+	google.golang.org/genai v1.82.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -24,7 +24,7 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
-	github.com/google/jsonschema-go v0.4.3 // indirect
+	github.com/google/jsonschema-go v0.4.4 // indirect
 	github.com/google/s2a-go v0.1.11 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.25 // indirect

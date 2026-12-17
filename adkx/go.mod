@@ -4,9 +4,9 @@ go 1.26.10
 
 require (
 	github.com/Artui/go-services v0.8.0
-	github.com/google/jsonschema-go v0.4.3
-	google.golang.org/adk/v2 v2.9.0
-	google.golang.org/genai v1.80.0
+	github.com/google/jsonschema-go v0.4.4
+	google.golang.org/adk/v2 v2.9.1
+	google.golang.org/genai v1.82.0
 )
 
 require (
@@ -34,7 +34,7 @@ require (
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/api v0.315.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261104224025-d1e00e9f33ab // indirect
 	google.golang.org/grpc v1.85.0 // indirect
