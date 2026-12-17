@@ -1,9 +1,13 @@
 package aguistore
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/Artui/go-services/aguix"
 )
 
 var echoed = map[string]string{"a NUL": "a\x00b", "invalid UTF-8": "a\ufffdb"}
@@ -80,4 +84,33 @@ func TestAnAnonymousRunOverTheCapIsRefusedLikeASignedInOne(t *testing.T) {
 	if agent.started() != 0 {
 		t.Error("a refused run started")
 	}
+}
+
+func TestSavingAThreadUnderAnIDThatIsNotTextFailsOnEveryStore(t *testing.T) {
+	eachLog(t, func(t *testing.T, s logStore) {
+		for name, id := range map[string]string{"a NUL": "a\x00b", "invalid UTF-8": "a\xffb"} {
+			if err := s.SaveThread(context.Background(), "alice", id, []aguix.Message{msg("u1", "user", "Plan")}); !errors.Is(err, errNotText) {
+				t.Errorf("%s as a thread id: SaveThread answered %v, want errNotText", name, err)
+			}
+			if _, ok, err := s.LoadThread(context.Background(), "alice", "th1"); ok || err != nil {
+				t.Errorf("%s: a refused save left a thread: %v %v", name, ok, err)
+			}
+		}
+	})
+}
+
+func TestADirectMountEndsARunUnderAnIDThatIsNotTextTheSameOnEveryStore(t *testing.T) {
+	eachLog(t, func(t *testing.T, s logStore) {
+		agent := &threaded{store: s, saw: map[string][]string{}}
+		r := newRig(t, s, agent)
+		for _, input := range []string{runInput(`a\u0000b`, "r1", prompt("u1", "Plan")), runInput("th1", `a\u0000b`, prompt("u1", "Plan"))} {
+			status, _, body := r.read(t, http.MethodPost, "/agent/", "alice", input)
+			if status != http.StatusOK || !strings.Contains(body, `"type":"RUN_ERROR"`) || strings.Contains(body, `"type":"RUN_FINISHED"`) {
+				t.Errorf("%s answered %d %s, want a run that ends in RUN_ERROR", input, status, body)
+			}
+		}
+		if agent.started() != 0 {
+			t.Error("a refused run started")
+		}
+	})
 }

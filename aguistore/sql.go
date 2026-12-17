@@ -131,6 +131,9 @@ func (s *SQL) LoadThread(ctx context.Context, userID, threadID string) ([]aguix.
 // SaveThread upserts the thread, leaving a stored title as it is, and writes
 // the point of the run ctx names, if it names one, in the same transaction.
 func (s *SQL) SaveThread(ctx context.Context, userID, threadID string, messages []aguix.Message) error {
+	if unstorable(userID) || unstorable(threadID) || unstorable(CheckpointRun(ctx)) {
+		return errNotText
+	}
 	encoded, err := json.Marshal(messages)
 	if err != nil {
 		return fmt.Errorf("aguistore: encoding the thread: %w", err)

@@ -3,6 +3,7 @@ package aguistore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -120,6 +121,9 @@ func oneLine(text string) string {
 func columnText(text string) string {
 	return strings.ToValidUTF8(strings.ReplaceAll(text, "\x00", ""), "\uFFFD")
 }
+
+// errNotText is what a store answers for an id a text column refuses.
+var errNotText = errors.New("aguistore: an id must be text without a NUL")
 
 // unstorable reports an id a text column refuses (a NUL, invalid UTF-8): no
 // store holds it, and it is never cleaned, as two ids would become one.

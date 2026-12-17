@@ -66,6 +66,9 @@ func (s *Memory) LoadThread(_ context.Context, userID, threadID string) ([]aguix
 // SaveThread stores an encoded copy of messages, and the point of the run ctx
 // names, if it names one.
 func (s *Memory) SaveThread(ctx context.Context, userID, threadID string, messages []aguix.Message) error {
+	if unstorable(userID) || unstorable(threadID) || unstorable(CheckpointRun(ctx)) {
+		return errNotText
+	}
 	encoded, err := json.Marshal(messages)
 	if err != nil {
 		return fmt.Errorf("aguistore: encoding the thread: %w", err)

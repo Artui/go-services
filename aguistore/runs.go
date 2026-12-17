@@ -107,6 +107,9 @@ func (r *Runs) Options() []aguix.Option {
 // the run on the context agent saves its thread under (see CheckpointRun).
 func (r *Runs) Agent(agent aguix.Agent) aguix.Agent {
 	return aguix.AgentFunc(func(ctx context.Context, in aguix.RunInput, out *aguix.Stream) error {
+		if unstorable(in.ThreadID) || unstorable(in.RunID) {
+			return errNotText
+		}
 		ctx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		user, err := r.userID(ctx)
