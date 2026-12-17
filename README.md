@@ -219,11 +219,10 @@ the `runs` surface is not served either, and `data-runs-url` stays unset. A dire
 no field for them, so the host's own attributes stand.
 
 To check a server of your own, run the component's kit against it. `--writes`
-runs the agent, and creates and deletes threads. Its upload is a text file, so
-`attachments` fails with 415 unless `WithAttachmentTypes` lists `text/plain`:
+runs the agent, and creates and deletes threads:
 
 ```sh
-npx -p @artooi/agents-web-components@0.45.0 agui-conformance --endpoint <url>/agent/ \
+npx -p @artooi/agents-web-components@0.46.0 agui-conformance --endpoint <url>/agent/ \
   --data-threads-url <url>/threads/ --data-runs-url <url>/agent/runs/ \
   --data-attachments-url <url>/attachments/ --writes
 ```
