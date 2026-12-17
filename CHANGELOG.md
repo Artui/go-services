@@ -894,20 +894,24 @@ The example's agentdemo serves its threads and the panel, and its run endpoint
 moves from `/agent` to `/agent/`. Its page pins the web component at 0.45.0,
 whose `agui-conformance --writes` passes the `runs` surface against it.
 
-## [Unreleased]
+`aguistore/v0.6.1` makes an id that a text column refuses answer the same on
+every store. Its floors: kernel v0.8.0 and aguix v0.7.2, unchanged.
 
-### Fixed
-
-- **`aguistore`: an id a text column refuses answers as the other stores do.** A
-  thread or run id in a path holding a NUL or invalid UTF-8 is one the store
-  does not hold (404, or 204 for a delete) rather than a Postgres 500, and a
+- **An id holding a NUL or invalid UTF-8 is one the store does not hold.** On
+  Postgres it answered 500 where the other stores answered not found. A thread
+  or run id in a path now answers 404 (204 for a delete) on every store, and a
   run whose `threadId` or `runId` holds one, or whose body is not UTF-8, is
-  refused with 400, signed in or not. Mounted directly, as
-  `aguix.Handler(runs.Agent(agent))` or under aguiadk's thread store, such a run
-  ends in `RUN_ERROR` on every store, and `SaveThread` refuses the id on memory,
-  SQLite, Postgres and MySQL alike. Ids are never cleaned, as two would become
-  one. A lone surrogate escape (`\ud800`) in a `threadId` or `runId` decodes to
-  U+FFFD before the check and passes, so two such ids still become one.
+  refused with 400, signed in or not. Ids are never cleaned, as two would
+  become one.
+- **`SaveThread` refuses such an id on every store.** `Memory` and `SQL` on
+  SQLite used to keep it, and Postgres and MySQL refused it with a driver
+  error. Mounted directly, as `aguix.Handler(runs.Agent(agent))` or under
+  aguiadk's thread store, such a run now ends in `RUN_ERROR` everywhere. A
+  host's own store keeps what it did.
+- **A lone surrogate escape (`\ud800`) in a `threadId` or `runId` decodes to
+  U+FFFD before the check and passes**, so two such ids still become one.
+
+## [Unreleased]
 
 ### Changed
 
