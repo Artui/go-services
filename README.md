@@ -222,7 +222,7 @@ To check a server of your own, run the component's kit against it. `--writes`
 runs the agent, and creates and deletes threads:
 
 ```sh
-npx -p @artooi/agents-web-components@0.46.0 agui-conformance --endpoint <url>/agent/ \
+npx -p @artooi/agents-web-components@0.49.0 agui-conformance --endpoint <url>/agent/ \
   --data-threads-url <url>/threads/ --data-runs-url <url>/agent/runs/ \
   --data-attachments-url <url>/attachments/ --writes
 ```
