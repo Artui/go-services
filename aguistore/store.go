@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,7 +16,7 @@ import (
 type Thread struct {
 	ID    string
 	Title string
-	// Preview is the newest message with text, collapsed to one line.
+	// Preview is the newest text the user or the assistant wrote, on one line.
 	Preview   string
 	UpdatedAt time.Time
 
@@ -80,11 +81,14 @@ const (
 )
 
 // titleFrom is the first user message with text, as django-spec-agents titles
-// a thread.
+// a thread: a message that is only a /command is put in words.
 func titleFrom(messages []aguix.Message) string {
 	for _, m := range messages {
 		if m.Role == "user" {
 			if text := clean(m); text != "" {
+				if command := loneCommand.FindStringSubmatch(text); command != nil {
+					text = inWords(command[1])
+				}
 				return truncate(text, titleLimit)
 			}
 		}
@@ -92,15 +96,54 @@ func titleFrom(messages []aguix.Message) string {
 	return defaultTitle
 }
 
-// previewFrom is the newest message with text.
+// previewFrom is the newest text of the user or the assistant; a tool's answer
+// and the like are not what was said.
 func previewFrom(messages []aguix.Message) string {
 	for i := len(messages) - 1; i >= 0; i-- {
+		if role := messages[i].Role; role != "user" && role != "assistant" {
+			continue
+		}
 		if text := clean(messages[i]); text != "" {
 			return truncate(text, previewLimit)
 		}
 	}
 	return ""
 }
+
+var (
+	// loneCommand is SKILL_TOKEN in agents-web-components, as a whole message.
+	loneCommand    = regexp.MustCompile(`^/([A-Za-z0-9][A-Za-z0-9_.-]*)$`)
+	nameSeparators = regexp.MustCompile(`[._-]+`)
+	wordBoundary   = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+)
+
+// inWords is prettifyToolName in agents-web-components, over the ASCII a
+// command is made of: "listInvoices.retrieve" is "List invoices retrieve".
+func inWords(name string) string {
+	spaced := nameSeparators.ReplaceAllString(name, " ")
+	// A capital that starts an ordinary word is lowered; one in an acronym stays.
+	var words strings.Builder
+	for i := 0; i < len(spaced); i++ {
+		afterWord := i >= 1 && i+1 < len(spaced) &&
+			(isLower(spaced[i-1]) || isDigit(spaced[i-1])) && isLower(spaced[i+1])
+		afterAcronym := i >= 2 && i+2 < len(spaced) &&
+			isUpper(spaced[i-2]) && isUpper(spaced[i-1]) && isLower(spaced[i+1]) && isLower(spaced[i+2])
+		if isUpper(spaced[i]) && (afterWord || afterAcronym) {
+			words.WriteByte(' ')
+			words.WriteByte(spaced[i] - 'A' + 'a')
+			continue
+		}
+		words.WriteByte(spaced[i])
+	}
+	out := strings.TrimSpace(wordBoundary.ReplaceAllString(words.String(), "$1 $2"))
+	return strings.ToUpper(out[:1]) + out[1:]
+}
+
+func isLower(b byte) bool { return 'a' <= b && b <= 'z' }
+
+func isUpper(b byte) bool { return 'A' <= b && b <= 'Z' }
+
+func isDigit(b byte) bool { return '0' <= b && b <= '9' }
 
 // clean is a message's string content on one line; content in parts or an
 // object has none, as the client reads it.

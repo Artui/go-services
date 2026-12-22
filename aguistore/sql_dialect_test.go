@@ -232,3 +232,7 @@ func threadIDs(threads []Thread) []string {
 	}
 	return ids
 }
+
+func TestEveryDialectPreviewsOnlyWhatTheUserAndTheAssistantSaid(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, s *SQL) { previewSkipsOtherRoles(t, s) }, WithClock(newClock().now))
+}
