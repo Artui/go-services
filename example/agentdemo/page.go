@@ -74,7 +74,7 @@ const html = `<!doctype html>
   // The CDN serves the folder from the same versioned URL, so one pin covers
   // the set.
   import { defineChat } from
-    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.46.0/dist/agents-web-components.bundle.js";
+    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.49.0/dist/agents-web-components.bundle.js";
   defineChat();
 </script>
 </body>
