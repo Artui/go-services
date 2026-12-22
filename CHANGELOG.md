@@ -911,6 +911,19 @@ every store. Its floors: kernel v0.8.0 and aguix v0.7.2, unchanged.
 - **A lone surrogate escape (`\ud800`) in a `threadId` or `runId` decodes to
   U+FFFD before the check and passes**, so two such ids still become one.
 
+`aguistore/v0.6.2` keeps a tool's answer out of a conversation's preview and
+titles a lone command in words. Its floors: kernel v0.8.0 and aguix v0.7.2,
+unchanged.
+
+- **A preview is the newest text of a `user` or `assistant` message**, and is
+  empty when a thread has neither. A run stopped after a tool call previewed as
+  the tool's JSON.
+- **A thread whose first user message is only `/name` is titled in words**:
+  `/weekly-recap` is `Weekly recap`, as agents-web-components and
+  django-spec-agents word it. A message with more in it is kept as written.
+- **Stored rows are not rewritten.** A thread keeps its old preview until its
+  next save, and its old title until it is renamed.
+
 ## [Unreleased]
 
 ### Changed

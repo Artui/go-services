@@ -233,8 +233,7 @@ func TestTitlesAndPreviewsReadTheTextAsTheClientDoes(t *testing.T) {
 		{nil, "New conversation", ""},
 		{[]aguix.Message{parts, msg("a", "assistant", "  ")}, "New conversation", ""},
 		{[]aguix.Message{msg("u", "user", long)}, strings.Repeat("é", 59) + "…", long},
-		{[]aguix.Message{msg("u", "user", "Hi."), msg("t", "tool", strings.Repeat("ab ", 50))},
-			"Hi.", strings.TrimSpace(strings.Repeat("ab ", 40)) + "…"},
+		{[]aguix.Message{msg("u", "user", "Hi."), msg("t", "tool", strings.Repeat("ab ", 50))}, "Hi.", "Hi."},
 		{[]aguix.Message{msg("a", "assistant", "Hello."), msg("u", "user", "Q?"), msg("b", "assistant", " ")}, "Q?", "Q?"},
 		{[]aguix.Message{msg("u", "user", strings.Repeat("x", 60))}, strings.Repeat("x", 60), strings.Repeat("x", 60)},
 		{[]aguix.Message{msg("u", "user", strings.Repeat("x", 58)+" yz")}, strings.Repeat("x", 58) + "…",
@@ -247,6 +246,85 @@ func TestTitlesAndPreviewsReadTheTextAsTheClientDoes(t *testing.T) {
 			t.Errorf("preview %q, want %q", got, tc.preview)
 		}
 	}
+}
+
+func TestAPreviewReadsOnlyWhatTheUserAndTheAssistantSaid(t *testing.T) {
+	each(t, previewSkipsOtherRoles)
+}
+
+// previewSkipsOtherRoles is shared with the server dialects' test.
+func previewSkipsOtherRoles(t *testing.T, s Store) {
+	t.Helper()
+	const user = "previewer"
+	said := []aguix.Message{msg("u", "user", "List my orders."), msg("a", "assistant", "Looking.")}
+	for _, role := range []string{"tool", "system", "developer", "reasoning", "activity"} {
+		other := msg("x", role, `{"items":[{}]}`)
+		mustSave(t, s, user, role+"-after", append(said[:2:2], other)...)
+		mustSave(t, s, user, role+"-alone", other)
+	}
+	got := list(t, s, user, 20)
+	if len(got) != 10 {
+		t.Fatalf("%d threads", len(got))
+	}
+	for _, th := range got {
+		want := ""
+		if strings.HasSuffix(th.ID, "-after") {
+			want = "Looking."
+		}
+		if th.Preview != want {
+			t.Errorf("%s previews %q, want %q", th.ID, th.Preview, want)
+		}
+	}
+}
+
+// The labels agents-web-components' prettifyToolName gives the same names, as
+// django-spec-agents' tests list them.
+func TestALoneCommandIsTitledInWords(t *testing.T) {
+	for text, want := range map[string]string{
+		"/weekly-recap":                 "Weekly recap",
+		"  /weekly-recap\n":             "Weekly recap",
+		"/list_projects":                "List projects",
+		"/invoices.retrieve":            "Invoices retrieve",
+		"/a__weird--name":               "A weird name",
+		"/recap-":                       "Recap",
+		"/2fa-setup":                    "2fa setup",
+		"/totalPages":                   "Total pages",
+		"/TotalPages":                   "Total pages",
+		"/line2Total":                   "Line2 total",
+		"/listInvoices.retrieve":        "List invoices retrieve",
+		"/optionA":                      "Option A",
+		"/invoiceID":                    "Invoice ID",
+		"/userIDs":                      "User IDs",
+		"/parseURLPath":                 "Parse URL path",
+		"/HTTPServer":                   "HTTP server",
+		"/OAuth":                        "OAuth",
+		"/URL":                          "URL",
+		"/search":                       "Search",
+		"/xABcd":                        "X ABcd",
+		"/A-Bcd":                        "A Bcd",
+		"/ABCd1":                        "ABCd1",
+		"/x" + strings.Repeat("aB", 28): "X" + strings.Repeat("a b", 19) + "a…",
+		"/weekly-recap for March":       "/weekly-recap for March",
+		"see /weekly-recap":             "see /weekly-recap",
+		"/":                             "/",
+		"/_x":                           "/_x",
+		"/a/b":                          "/a/b",
+		"/café":                         "/café",
+		"//a":                           "//a",
+	} {
+		if got := titleFrom([]aguix.Message{msg("u", "user", text)}); got != want {
+			t.Errorf("%q is titled %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestAStoreTitlesACommandInWords(t *testing.T) {
+	each(t, func(t *testing.T, s Store) {
+		mustSave(t, s, "alice", "th1", msg("u", "user", "/weekly-recap"))
+		if got := list(t, s, "alice", 1)[0]; got.Title != "Weekly recap" || got.Preview != "/weekly-recap" {
+			t.Errorf("titled %q, previewed %q", got.Title, got.Preview)
+		}
+	})
 }
 
 func TestThreadsSavedAtTheSameInstantListByID(t *testing.T) {
