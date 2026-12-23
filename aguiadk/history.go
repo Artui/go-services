@@ -198,10 +198,25 @@ func toolPart(m aguix.Message, calls map[string]callRef) (*genai.Part, error) {
 		} else {
 			response = map[string]any{"result": text}
 		}
+		if unsuccessful(m) && !failed(response) {
+			response = map[string]any{"error": text}
+		}
 	}
 	return &genai.Part{FunctionResponse: &genai.FunctionResponse{
 		ID: ref.id, Name: ref.name, Response: response,
 	}}, nil
+}
+
+// unsuccessful reports whether a tool message's metadata says its call did not
+// succeed, which is all a call the person declined on the page says of it. A
+// word the web component does not know is a success, as it reads one.
+func unsuccessful(m aguix.Message) bool {
+	var meta struct {
+		Outcome string `json:"outcome"`
+	}
+	_ = json.Unmarshal(m.Metadata, &meta)
+	return meta.Outcome == string(aguix.OutcomeFailed) || meta.Outcome == string(aguix.OutcomeDenied) ||
+		meta.Outcome == "interrupted"
 }
 
 var errNotObject = errors.New("not a JSON object")

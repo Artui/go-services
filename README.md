@@ -208,27 +208,37 @@ the contract. This is go-services' profile, by the contract's levels:
 | 2 | `thread-runs`: `events/`, `cancel/` | `aguistore.Handler`: `events/` when the store is a `RunLog`, `cancel/` under `WithRuns`. Not `tasks/` |
 | 2 | `runs`: the index, `resume/`, `fork/` | `Runs.Handler` under `WithCheckpoints`, so `data-runs-url` is its URL followed by `runs/` |
 | 3 | `attachments` | `aguistore.Attachments`, which takes images and PDF unless `WithAttachmentTypes` says otherwise |
+| 3 | `tools`, `skills` | `aguiadk.ToolCatalog` and `aguiadk.SkillCatalog` |
+| -- | `mentions` | `aguiadk.MentionCatalog`, over the sources `aguiadk.WithMentions` gives the agent |
+| -- | the capabilities document | `aguistore.CapabilitiesHandler`, naming the surfaces the host says it mounts |
 | -- | agents directory and inbox | `aguistore.Directory`, at `agents/` and `inbox/`; a `Resumable` agent's waiting row names the `run_id` its endpoint's `resume/<run_id>/` (`Runs.Handler`) answers in place |
 
-Not served: the `threads` surface's `children/`; `transcribe`, `tools`, `skills`,
-every level 4 surface, and the capabilities document. Without `WithCheckpoints`
+Not served: the `threads` surface's `children/`; `transcribe`, `widgets`,
+`answers` and every level 4 surface. Without `WithCheckpoints`
 the `runs` surface is not served either, and `data-runs-url` stays unset. A directory entry's
 `runs_url`, `tools_url`, `skills_url`, `transcribe_url`, `skill_editor_url` and
 `routines_url` are null unless the host points them at a route of its own;
-`capabilities_url` and `connectors_url` are absent, since `DirectoryAgent` has
-no field for them, so the host's own attributes stand.
+`mentions_url` and `capabilities_url` are left out unless the host sets
+`MentionsURL` and `CapabilitiesURL`. `connectors_url` and `widgets_url` are
+absent, since `DirectoryAgent` has no field for them, so the host's own
+attributes stand.
+
+The chat hides the controls of a surface the capabilities document leaves out,
+even when the page sets that surface's URL, so a host that serves the document
+names everything it mounts.
 
 To check a server of your own, run the component's kit against it. `--writes`
 runs the agent, and creates and deletes threads:
 
 ```sh
-npx -p @artooi/agents-web-components@0.49.0 agui-conformance --endpoint <url>/agent/ \
+npx -p @artooi/agents-web-components@0.52.0 agui-conformance --endpoint <url>/agent/ \
   --data-threads-url <url>/threads/ --data-runs-url <url>/agent/runs/ \
-  --data-attachments-url <url>/attachments/ --writes
+  --data-attachments-url <url>/attachments/ --data-mentions-url <url>/mentions/ \
+  --data-capabilities-url <url>/capabilities/ --writes
 ```
 
-The bodies the `aguistore` tests record under `testdata/agui/directory/` are
-validated in CI against the schemas of the web component release that
+The bodies the `aguistore` tests record under `testdata/agui/directory/`, and
+`aguiadk`'s under `testdata/agui/mentions/`, are validated in CI against the schemas of the web component release that
 `scripts/agui-wire/package.json` pins, read from the installed package.
 
 ## Status

@@ -537,3 +537,30 @@ func TestRebuiltHistoryPairsOnTheAnthropicWire(t *testing.T) {
 		assertPaired(t, req, 2)
 	})
 }
+
+func TestAnUnsuccessfulResultIsReplayedAsAnError(t *testing.T) {
+	calls := map[string]callRef{"c1": {name: "fill_field"}}
+	for _, tt := range []struct {
+		metadata, content, want string
+	}{
+		{`{"outcome":"denied"}`, `The user declined.`, `{"error":"The user declined."}`},
+		{`{"outcome":"failed"}`, `{"code":3}`, `{"error":"{\"code\":3}"}`},
+		{`{"outcome":"interrupted"}`, `stopped`, `{"error":"stopped"}`},
+		{`{"outcome":"failed"}`, `{"error":"no such book"}`, `{"error":"no such book"}`},
+		{`{"outcome":"success"}`, `{"code":3}`, `{"code":3}`},
+		{`{"outcome":"novel"}`, `ok`, `{"result":"ok"}`},
+		{`{"outcome":7}`, `ok`, `{"result":"ok"}`},
+		{``, `ok`, `{"result":"ok"}`},
+	} {
+		part, err := toolPart(aguix.Message{
+			ID: "t1", Role: "tool", ToolCallID: "c1",
+			Content: aguix.TextContent(tt.content), Metadata: json.RawMessage(tt.metadata),
+		}, calls)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := json.Marshal(part.FunctionResponse.Response); string(got) != tt.want {
+			t.Errorf("%s %s: got %s, want %s", tt.metadata, tt.content, got, tt.want)
+		}
+	}
+}

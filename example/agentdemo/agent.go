@@ -88,14 +88,15 @@ var skillFiles embed.FS
 
 // newServer serves llm over AG-UI at /agent/ with the registry's specs as its
 // tools, the member's conversations at /threads/, their uploads at
-// /attachments/, the skills catalog at /skills/, and the page at /.
+// /attachments/, the skills catalog at /skills/, what a message may mention at
+// /mentions/, the list of all these at /capabilities/, and the page at /.
 //
 // One store in memory keeps the threads, each run's log and checkpoint, and the
 // uploads, so a restart forgets them. /agent/ also answers the runs index and
 // the resume and fork routes the page's "Continue a run" panel uses. The bridge
 // reads uploads back, so the model sees each file as inline data. The
 // bridge and the catalog take the same skill source, so the palette lists what
-// a /name resolves to.
+// a /name resolves to, and likewise for the mention sources.
 func newServer(llm model.LLM, db *sql.DB) (http.Handler, error) {
 	specs, err := adkx.Toolset(example.Registry(db), principal)
 	if err != nil {
@@ -119,8 +120,22 @@ func newServer(llm model.LLM, db *sql.DB) (http.Handler, error) {
 	}
 	skills := skill.NewFileSystemSource(dir)
 	store := aguistore.NewMemory()
+	sources := mentionSources(db)
 	bridge, err := aguiadk.New(root, aguiadk.WithUserID(userID), aguiadk.WithThreadStore(store),
-		aguiadk.WithAttachments(store), aguiadk.WithSkills(nil, skills))
+		aguiadk.WithAttachments(store), aguiadk.WithSkills(nil, skills), aguiadk.WithMentions(sources...))
+	if err != nil {
+		return nil, err
+	}
+	mentions, err := aguiadk.MentionCatalog(userID, sources...)
+	if err != nil {
+		return nil, err
+	}
+	capabilities, err := aguistore.CapabilitiesHandler(aguistore.CapabilitiesDocument{
+		Surfaces: []aguistore.Surface{
+			aguistore.SurfaceThreads, aguistore.SurfaceThreadRuns, aguistore.SurfaceRuns,
+			aguistore.SurfaceAttachments, aguistore.SurfaceSkills, aguistore.SurfaceMentions,
+		},
+	}, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -135,6 +150,8 @@ func newServer(llm model.LLM, db *sql.DB) (http.Handler, error) {
 	mux.Handle("/threads/", http.StripPrefix("/threads", aguistore.Handler(store, userID, aguistore.WithRuns(runs))))
 	mux.Handle("/attachments/", http.StripPrefix("/attachments", aguistore.Attachments(store, userID)))
 	mux.Handle("GET /skills/", aguiadk.SkillCatalog(nil, skills))
+	mux.Handle("GET /mentions/", mentions)
+	mux.Handle("GET /capabilities/", capabilities)
 	mux.HandleFunc("GET /{$}", page)
 	return withMember(mux), nil
 }
