@@ -924,6 +924,50 @@ unchanged.
 - **Stored rows are not rewritten.** A thread keeps its old preview until its
   next save, and its old title until it is renamed.
 
+`aguiadk/v0.13.0` serves the web component's `mentions` surface: a user picks a
+thing after a trigger character such as `@`, and the agent is told what it is.
+Its floors: kernel v0.8.0, unchanged, and adkx v0.2.3, aguix v0.7.2 and ADK
+v2.9.0, each raised from v0.12.0's.
+
+- **`WithMentions` takes the sources and `MentionCatalog` serves them.** A
+  `MentionSource` has a name, a one-character trigger, the kinds it answers, a
+  `Search` and a `Resolve`, both given the run's user. Without them there is no
+  route, and a reference in a message is ignored as before.
+- **Every run resolves every reference again**, as the run's user, from the
+  conversation it continues, the stored one on a resume. The 20 newest are
+  resolved. What they resolve to goes in the block `WithRunContext` fences, and
+  is never streamed or stored, so access taken away takes effect on the next run.
+- **An id that does not exist and one the user may not see read the same**,
+  `not found or not permitted`. So does each reference of a source whose
+  `Resolve` failed; the run goes on, and the source's `OnError` hears it.
+- **`MaxRunContextChars` is the cap `WithRunContext` already had**, exported for
+  a host to declare in its capabilities document.
+- **A tool result the message's metadata calls `failed`, `denied` or
+  `interrupted` is replayed to the model as an error.** The model used to read
+  the text of a browser tool the user declined as a success.
+- **A host with its own `model.LLM` adds `Capabilities()`**, which ADK v2.9.0
+  requires; returning `model.Capabilities{}` claims nothing.
+
+`aguistore/v0.7.0` serves the contract's capabilities document. Its floors:
+kernel v0.8.0 and aguix v0.7.2, unchanged.
+
+- **`CapabilitiesHandler` answers the chat's `data-capabilities-url`** with the
+  agent's `Capabilities`, the contract version, the surfaces the host names and
+  its `MaxContextChars`. The chat hides the controls of a surface left out, so
+  name everything mounted; the `Surface` constants spell the contract's names.
+- **The document promises that the run reads a tool message's
+  `metadata.outcome`**, as contract version 1 does. An aguiadk agent does from
+  `aguiadk` v0.13.0, so raise both together; an agent of your own must read it.
+- **`DirectoryAgent` has `MentionsURL` and `CapabilitiesURL`**, listed as
+  `mentions_url` and `capabilities_url`, and left out of the entry when empty.
+
+The wire checks and the example page pin the web component at 0.52.0, up from
+0.49.0. Its `agui-conformance --writes` passes the `mentions` surface and the
+capabilities document against the example's agentdemo, which serves both. The
+component now also draws a call's nested arguments, which `ToolCatalog` does not
+describe yet: a `services:"hidden"` field inside an object or a list is shown on
+the tool card, where a top-level one is left out.
+
 ## [Unreleased]
 
 ### Changed

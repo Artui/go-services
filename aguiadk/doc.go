@@ -50,6 +50,19 @@
 // component's data-attachments-url upload answered, and gives them to the model
 // as inline data; aguistore.Attachments serves that upload route.
 //
+// # Mentions
+//
+// WithMentions tells the agent what the user picked after a trigger character
+// such as @, and MentionCatalog serves the component's data-mentions-url from
+// the same sources. A source searches what a user may see, and resolves again on
+// every run what the conversation mentions:
+//
+//	people := aguiadk.MentionSource{Name: "people", Trigger: '@', Kinds: []string{"person"},
+//		Search: searchPeople, Resolve: tellPeople}
+//	agent, _ := aguiadk.New(root, aguiadk.WithUserID(userID), aguiadk.WithMentions(people))
+//	menu, _ := aguiadk.MentionCatalog(userID, people)
+//	mux.Handle("GET /mentions/", menu)
+//
 // # Long-term memory
 //
 // WithMemory gives the agent an ADK memory.Service, so its load_memory and

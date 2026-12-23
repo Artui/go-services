@@ -21,6 +21,10 @@ import (
 // the runs index, Endpoint followed by runs/ when Endpoint is a Runs handler
 // with WithCheckpoints, and otherwise empty unless the host serves one. Endpoint
 // is a Runs handler when Resumable is set.
+//
+// MentionsURL is where aguiadk.MentionCatalog is mounted and CapabilitiesURL
+// where CapabilitiesHandler is. The entry leaves out either one when empty,
+// rather than list it as null.
 type DirectoryAgent struct {
 	ID          string
 	Name        string
@@ -35,6 +39,9 @@ type DirectoryAgent struct {
 	RoutinesURL    string
 	AttachmentsURL string
 	TranscribeURL  string
+
+	MentionsURL     string
+	CapabilitiesURL string
 
 	Capabilities Capabilities
 
@@ -170,8 +177,9 @@ type HumanInTheLoopCapabilities struct {
 //
 //   - GET agents/ lists {"agents": [{id, name, description, endpoint,
 //     tools_url, threads_url, runs_url, skills_url, skill_editor_url,
-//     routines_url, attachments_url, transcribe_url, capabilities}]}, one
-//     entry per agent the caller may use, in the order given;
+//     routines_url, attachments_url, transcribe_url, mentions_url?,
+//     capabilities_url?, capabilities}]}, one entry per agent the caller may
+//     use, in the order given;
 //   - GET inbox/ lists {"threads": [...]}, each such agent's thread rows as
 //     its Handler lists them, plus agent_id and, for a Resumable agent's
 //     waiting row, run_id; newest first, ties in the order given. ?limit caps
@@ -205,7 +213,8 @@ type directory struct {
 	watchTiming
 }
 
-// agentEntry is one agents/ entry; its URLs are null for a route not served.
+// agentEntry is one agents/ entry; its URLs are null for a route not served,
+// but for the last two, which are absent.
 type agentEntry struct {
 	ID             string       `json:"id"`
 	Name           string       `json:"name"`
@@ -219,6 +228,8 @@ type agentEntry struct {
 	RoutinesURL    *string      `json:"routines_url"`
 	AttachmentsURL *string      `json:"attachments_url"`
 	TranscribeURL  *string      `json:"transcribe_url"`
+	MentionsURL    string       `json:"mentions_url,omitempty"`
+	DocumentURL    string       `json:"capabilities_url,omitempty"`
 	Capabilities   Capabilities `json:"capabilities"`
 }
 
@@ -302,7 +313,8 @@ func (d *directory) listAgents(in []admitted) ([]byte, string, error) {
 			ToolsURL: served(a.ToolsURL), ThreadsURL: served(a.ThreadsURL), RunsURL: served(a.RunsURL),
 			SkillsURL: served(a.SkillsURL), SkillEditorURL: served(a.SkillEditorURL),
 			RoutinesURL: served(a.RoutinesURL), AttachmentsURL: served(a.AttachmentsURL),
-			TranscribeURL: served(a.TranscribeURL), Capabilities: a.Capabilities,
+			TranscribeURL: served(a.TranscribeURL), MentionsURL: a.MentionsURL,
+			DocumentURL: a.CapabilitiesURL, Capabilities: a.Capabilities,
 		})
 	}
 	return tagged(map[string]any{"agents": entries})

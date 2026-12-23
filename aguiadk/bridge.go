@@ -150,7 +150,7 @@ func (b *bridge) Run(ctx context.Context, in aguix.RunInput, out *aguix.Stream) 
 	if err != nil {
 		return err
 	}
-	added, err := b.instructions.of(ctx, in)
+	added, err := b.instructions.of(ctx, userID, in, messages)
 	if err != nil {
 		return err
 	}

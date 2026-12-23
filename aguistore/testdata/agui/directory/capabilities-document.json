@@ -1,0 +1,1 @@
+{"transport":{"streaming":true,"websocket":false},"contractVersion":1,"surfaces":["threads","thread-runs","runs","tools","skills","skill-editor","routines","attachments","transcribe","connectors","mcp-apps","widgets","mentions"],"maxContextChars":20000}

@@ -1,5 +1,5 @@
 // Checks every body the Go tests record under aguistore/testdata/agui/directory
-// against the web component's server contract: the JSON Schemas that
+// and aguiadk/testdata/agui/mentions against the web component's server contract: the JSON Schemas that
 // @artooi/agents-web-components ships under docs/contract/, at the version
 // package.json pins. go-services conforms to that contract; it does not define it.
 //
@@ -8,7 +8,7 @@
 // agents.schema.json's `threads.schema.json#/$defs/row` resolves offline. Nothing
 // is fetched.
 //
-// Each file in the directory must be mapped to the schema pointer its route
+// Each file in either directory must be mapped to the schema pointer its route
 // answers with, or named as exempt with the reason; a new golden that is neither
 // fails, so it cannot slip past the contract unchecked.
 //
@@ -53,12 +53,17 @@ function validator(file, pointer) {
 // inbox. A Runs handler's: GET runs/ answers the index, and resume/ and fork/ of
 // a run with nothing to continue the refusal. capabilities.json is one agent's
 // AgentCapabilities as the directory entry carries it, so it is checked as that
-// entry's `capabilities` member, not as the capabilities document
-// (capabilities.schema.json), which go-services does not serve. That pointer only
-// asks for an object: verify-transcripts.mjs checks its keys against
-// @ag-ui/core's AgentCapabilitiesSchema.
+// entry's `capabilities` member. That pointer only asks for an object:
+// verify-transcripts.mjs checks its keys against @ag-ui/core's
+// AgentCapabilitiesSchema. capabilities-document.json is the capabilities
+// document, which names every surface the package knows, checked below against
+// the contract's own list. The mentions bodies are aguiadk.MentionCatalog's.
 const surfaces = {
   "agents.json": ["agents.schema.json", "/$defs/directory"],
+  "agents-mentions.json": ["agents.schema.json", "/$defs/directory"],
+  "capabilities-document.json": ["capabilities.schema.json", ""],
+  "mentions-triggers.json": ["mentions.schema.json", "/$defs/triggers"],
+  "mentions-matches.json": ["mentions.schema.json", "/$defs/matches"],
   "inbox.json": ["agents.schema.json", "/$defs/inbox"],
   "capabilities.json": ["agents.schema.json", "/$defs/entry/properties/capabilities"],
   "runs.json": ["runs.schema.json", "/$defs/index"],
@@ -66,11 +71,23 @@ const surfaces = {
 };
 const exempt = {};
 
-const directory = join(here, "..", "..", "aguistore", "testdata", "agui", "directory");
-const files = readdirSync(directory).filter((name) => name.endsWith(".json")).sort();
-if (files.length === 0) {
-  console.error(`no bodies in ${directory}`);
-  process.exit(1);
+const files = [];
+const paths = {};
+for (const [module, folder] of [["aguistore", "directory"], ["aguiadk", "mentions"]]) {
+  const directory = join(here, "..", "..", module, "testdata", "agui", folder);
+  const found = readdirSync(directory).filter((name) => name.endsWith(".json")).sort();
+  if (found.length === 0) {
+    console.error(`no bodies in ${directory}`);
+    process.exit(1);
+  }
+  for (const name of found) {
+    if (name in paths) {
+      console.error(`FAIL ${name} is recorded by two modules`);
+      process.exit(1);
+    }
+    files.push(name);
+    paths[name] = join(directory, name);
+  }
 }
 
 let failed = 0;
@@ -85,7 +102,7 @@ for (const name of files) {
     }
     const [file, pointer] = surfaces[name];
     const validate = validator(file, pointer);
-    if (!validate(JSON.parse(readFileSync(join(directory, name), "utf8")))) {
+    if (!validate(JSON.parse(readFileSync(paths[name], "utf8")))) {
       const errors = validate.errors.map((e) => `${e.instancePath || "/"} ${e.message}`);
       throw new Error(`fails ${file}#${pointer}: ${errors.join("; ")}`);
     }
@@ -100,5 +117,19 @@ for (const name of Object.keys(surfaces)) {
     failed++;
     console.error(`FAIL ${name}: mapped to a surface but not recorded`);
   }
+}
+
+// The document names every Surface constant, and the contract's list is the
+// truth for them. The five it leaves out are not the document's to name: itself,
+// the run, and the directory's own routes.
+const unnamed = ["capabilities", "run", "agents", "inbox", "answers"];
+const listed = JSON.parse(readFileSync(join(contract, "surfaces.json"), "utf8")).surfaces;
+const expected = Object.keys(listed).filter((name) => !unnamed.includes(name)).sort();
+const named = JSON.parse(readFileSync(paths["capabilities-document.json"], "utf8")).surfaces.sort();
+if (JSON.stringify(named) !== JSON.stringify(expected)) {
+  failed++;
+  console.error(`FAIL aguistore's surfaces are ${named}; the contract's are ${expected}`);
+} else {
+  console.log(`ok   ${named.length} surface names (surfaces.json)`);
 }
 process.exit(failed === 0 ? 0 : 1);

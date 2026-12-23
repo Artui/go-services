@@ -17,8 +17,11 @@ import (
 // runContextSentinel is the block's marker word, django-ag-ui's.
 const runContextSentinel = "untrusted-client-context"
 
-// runContextMaxChars caps, in characters, the values one run's block carries.
-const runContextMaxChars = 20000
+// MaxRunContextChars caps, in characters, the values one run's block carries:
+// what a host's capabilities document declares as its maxContextChars. What
+// WithMentions tells comes first and counts towards it, so a page's context
+// under the cap can still be cut.
+const MaxRunContextChars = 20000
 
 const (
 	neutralisedSentinel = "untrusted client context"
@@ -59,12 +62,17 @@ func WithRunContext() Option {
 type runInstructions struct {
 	runContext bool
 	skills     skillSet
+	mentions   []MentionSource
 }
 
 // of renders the text a run adds to every model call, empty when it adds none.
 // The skill goes first, so the context block's closing line, which defers to
-// the instructions above it, covers the skill as well.
-func (ri runInstructions) of(ctx context.Context, in aguix.RunInput) (string, error) {
+// the instructions above it, covers the skill as well. The mentions are read
+// from messages, the conversation the run continues, and lead the block, so its
+// cap cuts the page's entries first.
+func (ri runInstructions) of(
+	ctx context.Context, userID string, in aguix.RunInput, messages []aguix.Message,
+) (string, error) {
 	var texts []string
 	text, err := ri.skill(ctx, in)
 	if err != nil {
@@ -73,10 +81,12 @@ func (ri runInstructions) of(ctx context.Context, in aguix.RunInput) (string, er
 	if text != "" {
 		texts = append(texts, text)
 	}
+	items := []aguix.ContextItem{resolveMentions(ctx, ri.mentions, userID, messages)}
 	if ri.runContext {
-		if text := renderRunContext(in.Context, runContextMaxChars); text != "" {
-			texts = append(texts, text)
-		}
+		items = append(items, in.Context...)
+	}
+	if text := renderRunContext(items, MaxRunContextChars); text != "" {
+		texts = append(texts, text)
 	}
 	return strings.Join(texts, "\n\n"), nil
 }

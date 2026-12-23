@@ -74,6 +74,10 @@
 //		Store: store, UserID: userID})
 //	mux.Handle("/home/", home)
 //
+// CapabilitiesHandler serves the web component's data-capabilities-url: what the
+// agent declares, and every surface the host mounts, so the chat hides the
+// controls of the rest.
+//
 // ADKMemory is ADK's long-term memory in a third table, for aguiadk's
 // WithMemory: load_memory and preload_memory then recall a user's earlier
 // threads, from the same database. Open the stores with WithMemory naming it,

@@ -50,6 +50,8 @@ const html = `<!doctype html>
         module's payload tests are about.</li>
     <li><code>/overdue-loans</code>, from the palette, runs a skill whose
         instructions stay on the server.</li>
+    <li><code>@</code> offers the books and <code>#</code> your own loans. The
+        agent is told what the database says of the one you pick, on every run.</li>
     <li><em>Continue a run</em>, in the chat's header, lists the runs that
         finished. Type the next turn, then resume the conversation's newest run
         or fork any of them into a conversation of its own.</li>
@@ -62,6 +64,8 @@ const html = `<!doctype html>
   data-runs-url="/agent/runs/"
   data-attachments-url="/attachments/"
   data-skills-url="/skills/"
+  data-mentions-url="/mentions/"
+  data-capabilities-url="/capabilities/"
   title-text="Librarian"
   placement="bottom-right"></ag-ui-chat>
 
@@ -74,7 +78,7 @@ const html = `<!doctype html>
   // The CDN serves the folder from the same versioned URL, so one pin covers
   // the set.
   import { defineChat } from
-    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.49.0/dist/agents-web-components.bundle.js";
+    "https://cdn.jsdelivr.net/npm/@artooi/agents-web-components@0.52.0/dist/agents-web-components.bundle.js";
   defineChat();
 </script>
 </body>

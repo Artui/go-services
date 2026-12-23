@@ -150,6 +150,46 @@ func ExampleWithRunContext() {
 	// /invoices
 }
 
+// The menu offers a user only what they may see, and the agent takes the same
+// source.
+func ExampleWithMentions() {
+	// What each user may see: Ada's own project, and not Grace's.
+	projects := map[string]map[string]string{"ada": {"7": "Analytical Engine"}, "grace": {"8": "Compiler"}}
+	source := aguiadk.MentionSource{
+		Name: "projects", Trigger: '#', Label: "Projects", Kinds: []string{"project"},
+		Search: func(_ context.Context, userID, query string) ([]aguiadk.MentionMatch, error) {
+			var found []aguiadk.MentionMatch
+			for id, name := range projects[userID] {
+				if strings.Contains(strings.ToLower(name), strings.ToLower(query)) {
+					found = append(found, aguiadk.MentionMatch{ID: id, Kind: "project", Label: name})
+				}
+			}
+			return found, nil
+		},
+		Resolve: func(_ context.Context, userID string, refs []aguiadk.MentionRef) (map[aguiadk.MentionKey]string, error) {
+			told := map[aguiadk.MentionKey]string{}
+			for _, ref := range refs {
+				if name, ok := projects[userID][ref.ID]; ok {
+					told[ref.MentionKey] = "the project " + name
+				}
+			}
+			return told, nil
+		},
+	}
+	userID := func(context.Context) (string, error) { return "ada", nil }
+	menu, err := aguiadk.MentionCatalog(userID, source)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	rec := httptest.NewRecorder()
+	menu.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mentions/?trigger=projects&q=engine", nil))
+	fmt.Println(rec.Body)
+	// The agent takes the same sources: aguiadk.WithMentions(source).
+
+	// Output: [{"id":"7","kind":"project","label":"Analytical Engine"}]
+}
+
 // Of the browser tools the run lists, the model is offered only the allowed ones.
 func ExampleAllowClientTools() {
 	llm := &replyLLM{reply: "Done."}
