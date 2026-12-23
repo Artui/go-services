@@ -225,7 +225,8 @@ attributes stand.
 
 The chat hides the controls of a surface the capabilities document leaves out,
 even when the page sets that surface's URL, so a host that serves the document
-names everything it mounts.
+names everything it mounts. The document also promises that the run reads a tool
+message's `metadata.outcome`, which `aguiadk` does from v0.13.0.
 
 To check a server of your own, run the component's kit against it. `--writes`
 runs the agent, and creates and deletes threads:

@@ -55,7 +55,8 @@ type CapabilitiesDocument struct {
 	// the controls of a surface left out, even one whose URL the page sets.
 	Surfaces []Surface
 	// MaxContextChars caps the page context the chat sends: with
-	// aguiadk.WithRunContext it is aguiadk.MaxRunContextChars. Zero declares none.
+	// aguiadk.WithRunContext it is aguiadk.MaxRunContextChars, which the run's
+	// mentions share. Zero declares none.
 	MaxContextChars int
 }
 
@@ -71,6 +72,10 @@ type CapabilitiesDocument struct {
 // and, when declared, maxContextChars. It cannot see what the host mounts, so
 // Surfaces is the host's word. A caller userID refuses is answered 401, or 403
 // when its error wraps services.ErrPermission.
+//
+// The document declares contract version 1, which promises that the run reads a
+// tool message's metadata.outcome: an aguiadk agent does from aguiadk/v0.13.0,
+// and an agent of the host's own must.
 //
 // It refuses a nil userID, a blank or repeated surface, a negative
 // MaxContextChars and capabilities that do not encode. A name the contract does

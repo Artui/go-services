@@ -18,7 +18,9 @@ import (
 const runContextSentinel = "untrusted-client-context"
 
 // MaxRunContextChars caps, in characters, the values one run's block carries:
-// what a host's capabilities document declares as its maxContextChars.
+// what a host's capabilities document declares as its maxContextChars. What
+// WithMentions tells comes first and counts towards it, so a page's context
+// under the cap can still be cut.
 const MaxRunContextChars = 20000
 
 const (

@@ -374,6 +374,10 @@ func TestBadMentionSourcesAreRefused(t *testing.T) {
 			t.Errorf("%q: %v", r, err)
 		}
 	}
+	twice := with(func(s *MentionSource) { s.Kinds = []string{"person", "person"} })
+	if _, err := checkMentions([]MentionSource{twice}); err != nil {
+		t.Errorf("a source naming its own kind twice: %v", err)
+	}
 	if _, err := MentionCatalog(nil, ok); err == nil {
 		t.Error("a nil userID was accepted")
 	}

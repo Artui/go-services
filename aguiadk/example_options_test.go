@@ -150,7 +150,8 @@ func ExampleWithRunContext() {
 	// /invoices
 }
 
-// Of the browser tools the run lists, the model is offered only the allowed ones.
+// The menu offers a user only what they may see, and the agent takes the same
+// source.
 func ExampleWithMentions() {
 	// What each user may see: Ada's own project, and not Grace's.
 	projects := map[string]map[string]string{"ada": {"7": "Analytical Engine"}, "grace": {"8": "Compiler"}}
@@ -189,6 +190,7 @@ func ExampleWithMentions() {
 	// Output: [{"id":"7","kind":"project","label":"Analytical Engine"}]
 }
 
+// Of the browser tools the run lists, the model is offered only the allowed ones.
 func ExampleAllowClientTools() {
 	llm := &replyLLM{reply: "Done."}
 	run(llm, []tool.Toolset{aguiadk.ClientToolset(aguiadk.AllowClientTools("open_invoice"))},

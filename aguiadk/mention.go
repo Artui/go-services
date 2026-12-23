@@ -36,8 +36,8 @@ const (
 // composer, and what the agent is told of what the user picked.
 //
 // Give the same sources to WithMentions, which tells the agent, and to
-// MentionCatalog, which serves the menu. Search and Resolve are called from
-// many requests at once.
+// MentionCatalog, which serves the menu. Search, Resolve and OnError are called
+// from many requests at once.
 type MentionSource struct {
 	// Name is the word a search names the source by.
 	Name string

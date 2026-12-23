@@ -955,13 +955,18 @@ kernel v0.8.0 and aguix v0.7.2, unchanged.
   agent's `Capabilities`, the contract version, the surfaces the host names and
   its `MaxContextChars`. The chat hides the controls of a surface left out, so
   name everything mounted; the `Surface` constants spell the contract's names.
+- **The document promises that the run reads a tool message's
+  `metadata.outcome`**, as contract version 1 does. An aguiadk agent does from
+  `aguiadk` v0.13.0, so raise both together; an agent of your own must read it.
 - **`DirectoryAgent` has `MentionsURL` and `CapabilitiesURL`**, listed as
   `mentions_url` and `capabilities_url`, and left out of the entry when empty.
 
 The wire checks and the example page pin the web component at 0.52.0, up from
 0.49.0. Its `agui-conformance --writes` passes the `mentions` surface and the
-capabilities document against the example's agentdemo, which serves both. Of
-the releases between, 0.50.0 to 0.52.0, nothing else asks for a server change.
+capabilities document against the example's agentdemo, which serves both. The
+component now also draws a call's nested arguments, which `ToolCatalog` does not
+describe yet: a `services:"hidden"` field inside an object or a list is shown on
+the tool card, where a top-level one is left out.
 
 ## [Unreleased]
 
