@@ -22,7 +22,7 @@ updates:
   # short of adkx, aguix, conformance and example, which is exactly what that
   # sentence predicted.
   #
-  # One entry, because conformance and example `replace` the other six rather
+  # One entry, because conformance and example `replace` the others rather
   # than requiring published versions, so a bump inside a replaced module
   # changes what they resolve. Their own go.mod still pins the old transitive
   # version, and `go vet` refuses to build against a go.mod it would have to

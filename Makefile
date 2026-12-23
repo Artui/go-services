@@ -96,4 +96,4 @@ tidy-check: ## Fail if any module is untidy (CI runs this; tidy does not)
 		fi; \
 	done
 
-check: lint test-race cover tidy-check verify-modules check-floors ## Everything CI runs
+check: lint test-race cover tidy-check verify-modules check-floors ## The local gate; CI adds the hooks, release fixtures, servers and wire checks
