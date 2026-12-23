@@ -245,7 +245,7 @@ The bodies the `aguistore` tests record under `testdata/agui/directory/`, and
 
 ## Status
 
-Pre-1.0. The kernel and all three adapters are here; 1.0 waits on a second real
+Pre-1.0. The kernel and its adapters are here; 1.0 waits on a second real
 consumer.
 
 ## Modules and requirements
@@ -269,7 +269,7 @@ The kernel's 1.24 is `encoding/json`'s `omitzero`, which `Optional[T]` needs.
 advisories pulls in `x/crypto` and `quic-go` releases that require it -- Gin
 requires `quic-go` directly for HTTP/3, which is how a router comes to carry a
 QUIC stack. None of that reaches the other modules. The highest floor, 1.26.10,
-is ADK v2.8.0's own, and every module that imports ADK takes it.
+is ADK v2.9.0's own, and every module that imports ADK takes it.
 
 ## License
 

@@ -10,6 +10,18 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-added-large-files
+        # Without it the hook reads staged additions only, so in CI it reads nothing.
+        args: [--enforce-all]
+
+  # Shared with the sibling repositories; the hooks only this one needs are local.
+  - repo: https://github.com/Artui/convention-checks
+    rev: v0.3.0
+    hooks:
+      - id: pinned-actions
+      - id: check-changelog
+      - id: forbid-local-paths
+      - id: forbid-plan-labels
+      - id: forbid-marker-glyphs
 
   - repo: local
     hooks:
@@ -27,19 +39,10 @@ repos:
         language: system
         stages: [pre-commit]
 
-      # The four workspace convention guards, ported. The first, second and
-      # fourth are unchanged; the third has no Python to guard, so it guards the
-      # Go equivalent -- a suppression with no stated reason.
-      - id: forbid-local-paths
-        name: "forbid local filesystem paths / personal handles"
-        entry: "/Users/|arturveres"
-        language: pygrep
-        types: [text]
-        exclude: '^\.pre-commit-config\.yaml$'
-
-      - id: forbid-plan-labels
-        name: "forbid internal plan-step labels"
-        entry: '(?<![A-Za-z0-9])(SPEC|SURF|DISP|KEY|FILT|BULK|NEST|NAME|THINK|VOICE|THEME|WELL|PAGE|CARD|REST|I18N|CUST|TOOL|PAI|AUTHZ|CONF|AGH|OAS|WCH|HYG|ADOPT|ANNO|ASYNC|ERR|DUP|PROTO|SEC|VER|GATE|STATE|SESS|CTX|AUDIT|HITL|CODE|STEP|SHARE|SKILL|CAP|MOUNT|SAN|PF|PROV|SCH|LIFE|SUB|CI|DOC|EX|HOST|WIN|REL|CONV|COMM|LINT|PURGE|MCPX|A2A|ATT|ADMIN|MULTI|OFFK|QP|DEPS|CORE|NAV|TSET|MRTR|BOUND|CHAT|NICE|PRE|PIPE|EMIT|SEED|POOL|GOSVC)-\d|(?<![A-Za-z0-9])(Phase|Wave)\s\d'
+      # The shared forbid-plan-labels does not know this repository's own label.
+      - id: forbid-gosvc-labels
+        name: "forbid GOSVC work-item ids"
+        entry: '(?<![A-Za-z0-9])GOSVC-\d'
         language: pygrep
         types: [text]
         exclude: '^\.pre-commit-config\.yaml$'
@@ -68,22 +71,3 @@ repos:
         language: pygrep
         files: '^[^/]+\.go$'
         exclude: '^\.pre-commit-config\.yaml$'
-
-      - id: forbid-marker-glyphs
-        name: "forbid emoji / marker glyphs in code, docs and changelogs"
-        entry: '⚠|⭐|⛔|✅|❌|❗|❓|⭕|⚡|☑|✔|✖|✨|❤|⏸|⏰|⌛|⁉|‼|️|\xf0\x9f[\x80-\xbf][\x80-\xbf]'
-        language: pygrep
-        types: [text]
-        exclude: '^\.pre-commit-config\.yaml$'
-
-      # Structural rather than a pattern, so it is a script where the guards
-      # above are pygrep. A merge or a rebase can rearrange this file without
-      # conflicting: a released heading and an unreleased entry insert after the
-      # same line, git resolves them silently, and shipped work ends up filed
-      # under a version already published. It has happened four times across two
-      # repositories and every catch was a habit rather than a gate.
-      - id: check-changelog
-        name: "check CHANGELOG structure (merge and rebase leave it silently wrong)"
-        entry: scripts/check-changelog
-        language: script
-        files: '^CHANGELOG\.md$'
