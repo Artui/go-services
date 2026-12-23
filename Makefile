@@ -8,8 +8,7 @@ MODULES := . httpx ginx mcpx adkx aguix aguiadk aguistore conformance example
 # included. They carry replace directives rather than published versions, but
 # the check still means something for them: that their requires and their
 # replaces are coherent on their own. Excluding conformance hid exactly that
-# once, because `go mod tidy` run inside the workspace stripped every require
-# and nothing local complained.
+# once, when every require had been stripped and nothing local complained.
 PUBLISHED := $(MODULES)
 
 .PHONY: help fmt fmt-check vet lint test test-race cover check tidy tidy-check verify-modules check-floors release release-verify release-test
