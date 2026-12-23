@@ -16,8 +16,8 @@ uvx pre-commit run --all-files           # the hooks, which CI runs too
 
 CI also runs each module at its own Go floor, `published/`, `aguistore` against Postgres and
 MySQL, and the wire fixtures. To run the two databases locally, set `AGUISTORE_POSTGRES_DSN`
-and `AGUISTORE_MYSQL_DSN` and pass `-p 1`: without a DSN those tests skip, and each test
-drops and recreates the tables.
+and `AGUISTORE_MYSQL_DSN`: without a DSN those tests skip, and each test drops and recreates
+the tables.
 
 ## Modules
 
@@ -35,14 +35,14 @@ dependencies: someone who wants an HTTP route must not have to take ADK and its 
 - **Every adapter requires the newest kernel tag, whether or not it uses what is new.** Go
   builds with the highest version any module asks for, so an adapter left behind is tested
   against a kernel its users may not get. A kernel release therefore raises and re-tags every
-  adapter.
+  adapter, and the changelog says which ones changed nothing else.
 - **A `go` directive can rise unnoticed**: `go get` and `go mod tidy` raise it when a
   dependency needs more. `make check-floors` holds the expected values; change one only
   together with its reason there.
-- **A new module is listed by hand in five places**, and nothing fails when one is missing:
+- **A new module is listed by hand in six places**, and nothing fails when one is missing:
   `MODULES` in the `Makefile` and in `scripts/coverage.sh`, `EXPECTED` in
-  `scripts/check-go-floors.sh`, the two matrices in `.github/workflows/tests.yml`, and
-  `.github/dependabot.yml`.
+  `scripts/check-go-floors.sh`, the two matrices in `.github/workflows/tests.yml`,
+  `.github/dependabot.yml`, and the README's module table.
 
 ## Decisions
 
@@ -81,4 +81,6 @@ dependencies: someone who wants an HTTP route must not have to take ADK and its 
 it. The `release` workflow tags the merge commit when a merge adds a `## [X.Y.Z]` heading to
 `CHANGELOG.md` (the kernel) or a new `` `<dir>/vX.Y.Z` `` in its `## Adapters` section (a module).
 Write either only in the pull request whose merge is the release; until then the entry stays
-under `[Unreleased]`. `make release` and `make release-verify` do the same from a laptop.
+under `[Unreleased]`. From a laptop, `make release MODULE=<dir|kernel> VERSION=vX.Y.Z` runs the
+same checks and tags locally, and `PUSH=1` pushes the tag. `make release-verify` exits 0 once the
+proxy and sum.golang.org serve it.
