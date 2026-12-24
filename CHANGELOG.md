@@ -984,9 +984,11 @@ Its floors: kernel v0.8.0, adkx v0.2.3, aguix v0.7.2 and ADK v2.9.0, unchanged.
 - **A `$ref` is followed to its end**, through further `$ref`s and nullable
   unions. Only the first used to be read. A chain of eight or more now says
   nothing, as in django-spec-agents.
-- **A catalog with nothing nested to describe and no such chain serves the same
-  bytes as before.** The fixture is regenerated from django-spec-agents 0.64.0, up from 0.33.0; the
-  rows it already had did not change.
+- **A catalog with nothing nested to describe, and no `$ref` that leads to another
+  `$ref` or a union, serves the same bytes as before**, unless a property is
+  eight or more hops from its value. The fixture is regenerated from
+  django-spec-agents 0.64.0, up from 0.33.0; the rows it already had did not
+  change.
 
 ## [Unreleased]
 
