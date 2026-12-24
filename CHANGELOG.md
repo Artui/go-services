@@ -968,6 +968,28 @@ component now also draws a call's nested arguments, which `ToolCatalog` does not
 describe yet: a `services:"hidden"` field inside an object or a list is shown on
 the tool card, where a top-level one is left out.
 
+`aguiadk/v0.14.0` describes a call's nested arguments in its tool catalog, so a
+`services:"hidden"` field inside an object or a list stays off the tool card.
+Its floors: kernel v0.8.0, adkx v0.2.3, aguix v0.7.2 and ADK v2.9.0, unchanged.
+
+- **An argument of a `ToolCatalog` row carries `properties` and `items`**: what
+  the schema says about each field of an object, and about a list's elements, in
+  the same keys an argument itself uses. This closes the gap named above. The web
+  component draws them from 0.52.0; at that version a hidden field in a struct, a
+  pointer to one, a slice and a slice of slices is left off the card.
+- **It reads three levels of fields**, the arguments being the first, and three
+  lists directly inside one another, as django-spec-agents does. A schema that
+  refers to itself ends there. The component draws nothing deeper than that as
+  more than a count.
+- **A `$ref` is followed to its end**, through further `$ref`s and nullable
+  unions. Only the first used to be read. A chain of eight or more now says
+  nothing, as in django-spec-agents.
+- **A catalog with nothing nested to describe, and no `$ref` that leads to another
+  `$ref` or a union, serves the same bytes as before**, unless a property is
+  eight or more hops from its value. The fixture is regenerated from
+  django-spec-agents 0.64.0, up from 0.33.0; the rows it already had did not
+  change.
+
 ## [Unreleased]
 
 ### Changed

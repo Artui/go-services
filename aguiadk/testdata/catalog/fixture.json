@@ -244,5 +244,544 @@
       "name": "ping",
       "summary": "Ping"
     }
+  },
+  {
+    "input": {
+      "$defs": {
+        "Attendee": {
+          "properties": {
+            "joined_on": {
+              "format": "date",
+              "title": "Joined On",
+              "type": "string"
+            },
+            "level": {
+              "$ref": "#/$defs/Labelled"
+            },
+            "name": {
+              "title": "Full name",
+              "type": "string"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "const": "open",
+                  "title": "Is Open"
+                },
+                {
+                  "const": "done",
+                  "title": "Is Done"
+                }
+              ],
+              "title": "Status"
+            },
+            "token": {
+              "title": "Token",
+              "type": "string",
+              "x-hidden": true
+            }
+          },
+          "required": [
+            "name",
+            "joined_on",
+            "level",
+            "status",
+            "token"
+          ],
+          "title": "Attendee",
+          "type": "object"
+        },
+        "Labelled": {
+          "enum": [
+            1,
+            2
+          ],
+          "title": "Labelled",
+          "type": "integer"
+        },
+        "Room": {
+          "properties": {
+            "code": {
+              "title": "Code",
+              "type": "string",
+              "x-hidden": true
+            },
+            "host": {
+              "$ref": "#/$defs/Attendee"
+            },
+            "seats": {
+              "title": "Seats",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "host",
+            "code",
+            "seats"
+          ],
+          "title": "Room",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "attendees": {
+          "items": {
+            "$ref": "#/$defs/Attendee"
+          },
+          "title": "Attendees",
+          "type": "array"
+        },
+        "backup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attendee"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "days": {
+          "items": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Days",
+          "type": "array"
+        },
+        "room": {
+          "$ref": "#/$defs/Room"
+        },
+        "secret_room": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Room"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "x-hidden": true
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "room",
+        "attendees",
+        "days",
+        "tags"
+      ],
+      "title": "book",
+      "type": "object",
+      "x-category": "other"
+    },
+    "row": {
+      "arguments": {
+        "attendees": {
+          "items": {
+            "properties": {
+              "joined_on": {
+                "format": "date"
+              },
+              "name": {
+                "title": "Full name"
+              },
+              "status": {
+                "oneOf": [
+                  {
+                    "const": "open",
+                    "title": "Is Open"
+                  },
+                  {
+                    "const": "done",
+                    "title": "Is Done"
+                  }
+                ]
+              },
+              "token": {
+                "x-hidden": true
+              }
+            }
+          }
+        },
+        "backup": {
+          "properties": {
+            "joined_on": {
+              "format": "date"
+            },
+            "name": {
+              "title": "Full name"
+            },
+            "status": {
+              "oneOf": [
+                {
+                  "const": "open",
+                  "title": "Is Open"
+                },
+                {
+                  "const": "done",
+                  "title": "Is Done"
+                }
+              ]
+            },
+            "token": {
+              "x-hidden": true
+            }
+          }
+        },
+        "days": {
+          "items": {
+            "items": {
+              "format": "date"
+            }
+          }
+        },
+        "room": {
+          "properties": {
+            "code": {
+              "x-hidden": true
+            },
+            "host": {
+              "properties": {
+                "joined_on": {
+                  "format": "date"
+                },
+                "name": {
+                  "title": "Full name"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "const": "open",
+                      "title": "Is Open"
+                    },
+                    {
+                      "const": "done",
+                      "title": "Is Done"
+                    }
+                  ]
+                },
+                "token": {
+                  "x-hidden": true
+                }
+              }
+            }
+          }
+        },
+        "secret_room": {
+          "properties": {
+            "code": {
+              "x-hidden": true
+            },
+            "host": {
+              "properties": {
+                "joined_on": {
+                  "format": "date"
+                },
+                "name": {
+                  "title": "Full name"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "const": "open",
+                      "title": "Is Open"
+                    },
+                    {
+                      "const": "done",
+                      "title": "Is Done"
+                    }
+                  ]
+                },
+                "token": {
+                  "x-hidden": true
+                }
+              }
+            }
+          },
+          "x-hidden": true
+        }
+      },
+      "description": "Book a room, whose arguments are nested.",
+      "name": "book",
+      "summary": "Book"
+    }
+  },
+  {
+    "input": {
+      "$defs": {
+        "Folder": {
+          "properties": {
+            "children": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Folder"
+              },
+              "title": "Children",
+              "type": "array"
+            },
+            "made_on": {
+              "format": "date",
+              "title": "Date made",
+              "type": "string"
+            },
+            "parent": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Folder"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "made_on"
+          ],
+          "title": "Folder",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "$ref": "#/$defs/Folder"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "title": "move_folder",
+      "type": "object",
+      "x-category": "other"
+    },
+    "row": {
+      "arguments": {
+        "folder": {
+          "properties": {
+            "children": {
+              "items": {
+                "properties": {
+                  "made_on": {
+                    "format": "date",
+                    "title": "Date made"
+                  }
+                }
+              }
+            },
+            "made_on": {
+              "format": "date",
+              "title": "Date made"
+            },
+            "parent": {
+              "properties": {
+                "made_on": {
+                  "format": "date",
+                  "title": "Date made"
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "Move a folder, whose schema refers to itself.",
+      "name": "move_folder",
+      "summary": "Move folder"
+    }
+  },
+  {
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "eight_hops": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "format": "date",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Eight Hops"
+        },
+        "four_lists": {
+          "items": {
+            "items": {
+              "items": {
+                "items": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "title": "Four Lists",
+          "type": "array"
+        },
+        "seven_hops": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "format": "date",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Seven Hops"
+        },
+        "three_lists": {
+          "items": {
+            "items": {
+              "items": {
+                "format": "date",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "title": "Three Lists",
+          "type": "array"
+        }
+      },
+      "required": [
+        "seven_hops",
+        "eight_hops",
+        "three_lists",
+        "four_lists"
+      ],
+      "title": "at_the_bounds",
+      "type": "object",
+      "x-category": "other"
+    },
+    "row": {
+      "arguments": {
+        "seven_hops": {
+          "format": "date"
+        },
+        "three_lists": {
+          "items": {
+            "items": {
+              "items": {
+                "format": "date"
+              }
+            }
+          }
+        }
+      },
+      "description": "Take what the projection reads last and what it stops before.",
+      "name": "at_the_bounds",
+      "summary": "At the bounds"
+    }
   }
 ]
