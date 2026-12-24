@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -23,19 +24,30 @@ type catalogEntry struct {
 	Arguments   map[string]argument `json:"arguments,omitempty"`
 }
 
-// argument says how to show one top-level argument of a call, in the keys a
-// tool's input schema itself uses, so a client reads one vocabulary off either.
+// argument says how to show one argument of a call, or a field or an element
+// inside one, in the keys a tool's input schema itself uses, so a client reads
+// one vocabulary off either.
 type argument struct {
-	Title  string   `json:"title,omitempty"`
-	Format string   `json:"format,omitempty"`
-	OneOf  []choice `json:"oneOf,omitempty"`
-	Hidden bool     `json:"x-hidden,omitempty"`
+	Title      string              `json:"title,omitempty"`
+	Format     string              `json:"format,omitempty"`
+	OneOf      []choice            `json:"oneOf,omitempty"`
+	Hidden     bool                `json:"x-hidden,omitempty"`
+	Properties map[string]argument `json:"properties,omitempty"`
+	Items      *argument           `json:"items,omitempty"`
 }
 
 type choice struct {
 	Const any     `json:"const"`
 	Title *string `json:"title,omitempty"`
 }
+
+// How far the projection reads, as django-spec-agents bounds it. The bounds are
+// what ends a schema that refers to itself.
+const (
+	maxLevels = 3 // of fields, the arguments themselves being the first
+	maxLists  = 3 // of lists directly inside one another
+	maxHops   = 8 // of $refs and nullable unions between a property and its value
+)
 
 // ToolCatalog serves the labels of the server's tools, which the browser never
 // sees declared, so the web component can name a server call's card.
@@ -44,14 +56,18 @@ type choice struct {
 // arguments?}; the summary is Metadata["x-summary"] when that is a non-empty
 // string, else the name made readable.
 //
-// arguments maps a top-level property of Entry.Input to what its schema says
-// about showing it, as django-spec-agents' build_tool_catalog projects it: a
-// title that says more than the property's name, the format, choices as
-// oneOf [{const, title}] when some title says more than its value, and
-// x-hidden (services.HiddenKeyword, which a `services:"hidden"` field carries)
-// so a readable tool card leaves the argument out. A $ref and a nullable union
-// are read through. A property with nothing to say is left out, and a row with
-// no such property has no arguments key. The model's own schema is untouched.
+// arguments maps a property of Entry.Input to what its schema says about
+// showing it, as django-spec-agents' build_tool_catalog projects it: a title
+// that says more than the property's name, the format, choices as
+// oneOf [{const, title}] when some title says more than its value, x-hidden
+// (services.HiddenKeyword, which a `services:"hidden"` field carries) so a
+// readable tool card leaves the argument out, the same for each field of an
+// object under properties, and for a list's elements under items. Fields are
+// read three levels deep, the arguments being the first, and lists three deep
+// inside one another; a hidden field further down is not marked. A $ref and a
+// nullable union are read through. A property with nothing to say at any depth
+// is left out, and a row with no such property has no arguments key. The
+// model's own schema is untouched.
 //
 // The projection matches the Python one on what either side emits; it can
 // differ only on input neither writes: a list or object const (Go spells it
@@ -102,53 +118,80 @@ func projectArguments(input *jsonschema.Schema) map[string]argument {
 	if input == nil {
 		return nil
 	}
+	return projectFields(input, input.Defs, 1)
+}
+
+// projectFields projects the properties of an object at level, leaving out one
+// with nothing to say.
+func projectFields(object *jsonschema.Schema, defs map[string]*jsonschema.Schema, level int) map[string]argument {
+	if level > maxLevels {
+		return nil
+	}
 	var out map[string]argument
-	for key, prop := range input.Properties {
-		if prop == nil {
+	for key, prop := range object.Properties {
+		arg, ok := project(prop, defs, level, 0,
+			prettify(key), pythonTitle(strings.ReplaceAll(key, "_", " ")))
+		if !ok {
 			continue
 		}
-		if arg, ok := project(key, prop, input.Defs); ok {
-			if out == nil {
-				out = map[string]argument{}
-			}
-			out[key] = arg
+		if out == nil {
+			out = map[string]argument{}
 		}
+		out[key] = arg
 	}
 	return out
 }
 
-func project(key string, prop *jsonschema.Schema, defs map[string]*jsonschema.Schema) (argument, bool) {
+// project says how to show one property or, with lists above zero, the elements
+// of a list that many deep. A title in autoTitles only repeats the property's
+// name; an element has no name to repeat.
+func project(
+	prop *jsonschema.Schema, defs map[string]*jsonschema.Schema, level, lists int, autoTitles ...string,
+) (argument, bool) {
 	var arg argument
-	if prop.Title != "" && prop.Title != prettify(key) &&
-		prop.Title != pythonTitle(strings.ReplaceAll(key, "_", " ")) {
+	if prop == nil {
+		return arg, false
+	}
+	if !slices.Contains(autoTitles, prop.Title) {
 		arg.Title = prop.Title
 	}
 	value := valueSchema(prop, defs)
 	arg.Format = value.Format
 	arg.OneOf = labels(value)
 	arg.Hidden = truthy(prop.Extra[services.HiddenKeyword])
-	return arg, arg.Title != "" || arg.Format != "" || arg.OneOf != nil || arg.Hidden
+	arg.Properties = projectFields(value, defs, level+1)
+	if lists < maxLists {
+		if items, ok := project(value.Items, defs, level, lists+1); ok {
+			arg.Items = &items
+		}
+	}
+	return arg, arg.Title != "" || arg.Format != "" || arg.OneOf != nil || arg.Hidden ||
+		arg.Properties != nil || arg.Items != nil
 }
 
-// valueSchema is the schema a $ref names, or a nullable union's one non-null
-// branch, else prop itself.
+// valueSchema is the schema behind each $ref and each nullable union's one
+// non-null branch, or an empty one past maxHops of them.
 func valueSchema(prop *jsonschema.Schema, defs map[string]*jsonschema.Schema) *jsonschema.Schema {
-	if prop.Ref != "" {
-		if def := defs[prop.Ref[strings.LastIndex(prop.Ref, "/")+1:]]; def != nil {
-			return def
+	for range maxHops {
+		if prop.Ref != "" {
+			prop = defs[prop.Ref[strings.LastIndex(prop.Ref, "/")+1:]]
+			if prop == nil {
+				break
+			}
+			continue
 		}
-		return &jsonschema.Schema{}
-	}
-	var branches []*jsonschema.Schema
-	for _, b := range prop.AnyOf {
-		if b != nil && !isNullType(b) {
-			branches = append(branches, b)
+		var branches []*jsonschema.Schema
+		for _, b := range prop.AnyOf {
+			if b != nil && !isNullType(b) {
+				branches = append(branches, b)
+			}
 		}
+		if len(branches) != 1 || branches[0].Const != nil {
+			return prop
+		}
+		prop = branches[0]
 	}
-	if len(branches) == 1 && branches[0].Const == nil {
-		return valueSchema(branches[0], defs)
-	}
-	return prop
+	return &jsonschema.Schema{}
 }
 
 func isNullType(s *jsonschema.Schema) bool {

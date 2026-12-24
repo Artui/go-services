@@ -54,7 +54,7 @@ func TestToolCatalogProjectsAsBuildToolCatalogDoes(t *testing.T) {
 		entries = append(entries, e)
 		want = append(want, f.Row)
 	}
-	if len(want) != 3 {
+	if len(want) != 6 {
 		t.Fatalf("fixture has %d tools", len(want))
 	}
 	_, got := catalogRows(t, entries)
@@ -101,6 +101,137 @@ func TestToolCatalogCarriesAHiddenFieldAndOmitsArgumentsOtherwise(t *testing.T) 
 	if !strings.Contains(string(model), `"note":{"type":"string","x-hidden":true}`) ||
 		!strings.Contains(string(model), `"required":["title","note"]`) {
 		t.Errorf("the schema the model is offered lost the hidden argument: %s", model)
+	}
+}
+
+type attendeeIn struct {
+	Name  string `json:"name"`
+	Token string `json:"token" services:"hidden"`
+}
+
+type bookIn struct {
+	Room struct {
+		Label string `json:"label"`
+		Code  string `json:"code" services:"hidden"`
+	} `json:"room"`
+	Attendees []attendeeIn   `json:"attendees"`
+	Backup    *attendeeIn    `json:"backup,omitempty"`
+	Rows      [][]attendeeIn `json:"rows"`
+	Plain     struct {
+		Tags []string `json:"tags"`
+	} `json:"plain"`
+}
+
+func TestToolCatalogMarksAHiddenFieldInsideAnObjectAndAList(t *testing.T) {
+	reg := services.New(func(context.Context, any) (struct{}, error) { return struct{}{}, nil })
+	services.MustRegister(reg, services.Spec[struct{}, bookIn, struct{}]{
+		Name: "book", Kind: services.Mutation,
+		Run: func(services.Ctx[struct{}], bookIn) (struct{}, error) { return struct{}{}, nil },
+	})
+	body, _ := catalogRows(t, reg.Entries())
+	want := `[{"name":"book","summary":"Book","arguments":{` +
+		`"attendees":{"items":{"properties":{"token":{"x-hidden":true}}}},` +
+		`"backup":{"properties":{"token":{"x-hidden":true}}},` +
+		`"room":{"properties":{"code":{"x-hidden":true}}},` +
+		`"rows":{"items":{"items":{"properties":{"token":{"x-hidden":true}}}}}}}]`
+	if got := strings.TrimSpace(body); got != want {
+		t.Errorf("catalog:\n got %s\nwant %s", got, want)
+	}
+}
+
+func parsedArguments(t *testing.T, schema string) string {
+	t.Helper()
+	var input jsonschema.Schema
+	if err := json.Unmarshal([]byte(schema), &input); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(projectArguments(&input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+func TestToolCatalogKeepsTheBytesOfAFlatSchema(t *testing.T) {
+	var input jsonschema.Schema
+	if err := json.Unmarshal([]byte(`{"properties":{
+		"a":{"title":"Shown","format":"date","x-hidden":true,"oneOf":[{"const":1,"title":"One"},{"const":2}]},
+		"b":{"type":"object","properties":{"c":{"type":"string"}}},
+		"d":{"type":"array","items":{"type":"string"}}}}`), &input); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := catalogRows(t, []services.Entry{{Name: "flat", Input: &input}})
+	want := `[{"name":"flat","summary":"Flat","arguments":{"a":{"title":"Shown","format":"date",` +
+		`"oneOf":[{"const":1,"title":"One"},{"const":2}],"x-hidden":true}}}]`
+	if got := strings.TrimSpace(body); got != want {
+		t.Errorf("catalog:\n got %s\nwant %s", got, want)
+	}
+}
+
+// Each bound is met from both sides: what it still reads, and what it does not.
+func TestProjectArgumentsNested(t *testing.T) {
+	nest := func(n int, open, inner, end string) string {
+		return strings.Repeat(open, n) + inner + strings.Repeat(end, n)
+	}
+	const (
+		object, date = `{"properties":{"in":`, `{"format":"date"}`
+		list         = `{"items":`
+		nullable     = `{"anyOf":[{"type":"null"},`
+	)
+	for name, c := range map[string]struct{ schema, want string }{
+		"a third level of fields is read": {
+			nest(3, object, date, "}}"),
+			`{"in":{"properties":{"in":{"properties":{"in":{"format":"date"}}}}}}`,
+		},
+		"a fourth level of fields is not": {nest(4, object, date, "}}"), `null`},
+		"a third list is read": {
+			`{"properties":{"in":` + nest(3, list, date, "}") + `}}`,
+			`{"in":{"items":{"items":{"items":{"format":"date"}}}}}`,
+		},
+		"a fourth list is not": {`{"properties":{"in":` + nest(4, list, date, "}") + `}}`, `null`},
+		"an object's fields count their lists afresh": {
+			`{"properties":{"in":` + nest(3, list, `{"properties":{"in":`+nest(3, list, date, "}")+`}}`, "}") + `}}`,
+			`{"in":{"items":{"items":{"items":{"properties":{"in":{"items":{"items":{"items":{"format":"date"}}}}}}}}}}`,
+		},
+		"a list stays on its own level": {
+			`{"properties":{"in":{"items":` + nest(2, object, date, "}}") + `}}}`,
+			`{"in":{"items":{"properties":{"in":{"properties":{"in":{"format":"date"}}}}}}}`,
+		},
+		"seven hops are followed": {
+			`{"properties":{"in":` + nest(7, nullable, date, "]}") + `}}`, `{"in":{"format":"date"}}`,
+		},
+		"eight hops are not": {`{"properties":{"in":` + nest(8, nullable, date, "]}") + `}}`, `null`},
+		"a $ref to a nullable union to a $ref is read through": {
+			`{"properties":{"in":{"$ref":"#/$defs/A"}},"$defs":{` +
+				`"A":{"anyOf":[{"$ref":"#/$defs/B"},{"type":"null"}]},"B":` + date + `}}`,
+			`{"in":{"format":"date"}}`,
+		},
+		"a $ref to itself says nothing": {
+			`{"properties":{"in":{"$ref":"#/$defs/A"}},"$defs":{"A":{"$ref":"#/$defs/A"}}}`, `null`,
+		},
+		"a union that comes back to itself says nothing": {
+			`{"properties":{"in":{"$ref":"#/$defs/A"}},"$defs":{` +
+				`"A":{"anyOf":[{"$ref":"#/$defs/A"},{"type":"null"}]}}}`,
+			`null`,
+		},
+		"a list of itself ends at the third": {
+			`{"properties":{"in":{"$ref":"#/$defs/A"}},"$defs":{"A":{"format":"x","items":{"$ref":"#/$defs/A"}}}}`,
+			`{"in":{"format":"x","items":{"format":"x","items":{"format":"x","items":{"format":"x"}}}}}`,
+		},
+		"an element keeps a title that a field would drop": {
+			`{"properties":{"in":{"title":"In","items":{"title":"In"}}}}`, `{"in":{"items":{"title":"In"}}}`,
+		},
+		"x-hidden is read beside a $ref, not behind it": {
+			`{"properties":{"a":{"$ref":"#/$defs/A"},"b":{"$ref":"#/$defs/B","x-hidden":true}},` +
+				`"$defs":{"A":{"x-hidden":true},"B":{}}}`,
+			`{"b":{"x-hidden":true}}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := parsedArguments(t, c.schema); got != c.want {
+				t.Errorf("got  %s\nwant %s", got, c.want)
+			}
+		})
 	}
 }
 
@@ -169,7 +300,9 @@ func TestProjectEdges(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			got, ok := project("due_date", c.prop, c.defs)
+			got, ok := projectArguments(&jsonschema.Schema{
+				Properties: map[string]*jsonschema.Schema{"due_date": c.prop}, Defs: c.defs,
+			})["due_date"]
 			if ok != c.ok || !reflect.DeepEqual(got, c.want) {
 				t.Errorf("got %+v, %v; want %+v, %v", got, ok, c.want, c.ok)
 			}
@@ -191,7 +324,9 @@ func TestPrettifyUpperCasesTheFirstRune(t *testing.T) {
 	if got := prettify("élan_vital"); got != "Élan vital" {
 		t.Errorf("prettify = %q", got)
 	}
-	if _, ok := project("élan_vital", &jsonschema.Schema{Title: "Élan vital"}, nil); ok {
+	if projectArguments(&jsonschema.Schema{
+		Properties: map[string]*jsonschema.Schema{"élan_vital": {Title: "Élan vital"}},
+	}) != nil {
 		t.Error("a title that only repeats a non-ASCII key was kept")
 	}
 }
