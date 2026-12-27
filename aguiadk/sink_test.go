@@ -59,6 +59,18 @@ func TestACallsFramesWaitForItsAnswerAndTheRestGoNext(t *testing.T) {
 	}
 }
 
+// A call the plugin has not named, with no delegating call above it, has no
+// answer to wait for, so its frames go out after the next event.
+func TestAnUnnamedCallsFramesFollowTheNextEvent(t *testing.T) {
+	ctx, queued := withSink(context.Background())
+	PublishInvalidation(inCall(ctx, ""), "", "unnamed")
+	PublishInvalidation(ctx, "", "loose")
+	before, after := queued.drain(nil)
+	if !slices.Equal(names(before), []string{"loose"}) || !slices.Equal(names(after), []string{"unnamed"}) {
+		t.Errorf("the next event released %v, then %v", names(before), names(after))
+	}
+}
+
 // A call a delegated sub-agent makes is held for the delegating call, the one
 // whose result the client sees; a call not yet named counts as its parent.
 func TestADelegatedCallsFramesWaitForTheDelegatingCall(t *testing.T) {
