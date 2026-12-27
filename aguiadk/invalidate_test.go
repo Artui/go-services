@@ -262,8 +262,7 @@ func TestUnderAParallelAgentAnInvalidationFollowsItsOwnCallsResult(t *testing.T)
 	golden(t, "invalidate-parallel", s)
 }
 
-// ADK runs a streaming tool without the tool callbacks, so the plugin never
-// names its call; what it publishes still follows the result it yields.
+// What a streaming tool publishes before it yields still follows its result.
 func TestAStreamingToolsInvalidationFollowsItsResult(t *testing.T) {
 	stream, err := functiontool.NewStreaming(functiontool.Config{Name: "count", Description: "Counts."},
 		func(ctx agent.Context, _ struct{}) iter.Seq2[string, error] {
