@@ -259,17 +259,17 @@ their floors genuinely differ.
 | `.../go-services/httpx` | 1.24 | nothing beyond the kernel |
 | `.../go-services/ginx` | 1.26 | `gin-gonic/gin` |
 | `.../go-services/mcpx` | 1.25 | `modelcontextprotocol/go-sdk` |
-| `.../go-services/adkx` | 1.26.10 | `google.golang.org/adk/v2` |
+| `.../go-services/adkx` | 1.26.12 | `google.golang.org/adk/v2` |
 | `.../go-services/aguix` | 1.24 | nothing beyond the kernel |
-| `.../go-services/aguiadk` | 1.26.10 | `adkx`, `aguix`, `google.golang.org/adk/v2` |
-| `.../go-services/aguistore` | 1.26.10 | `aguix`, `google.golang.org/adk/v2`, `golang.org/x/text`; `modernc.org/sqlite`, `pgx` and `go-sql-driver/mysql` in its tests only |
+| `.../go-services/aguiadk` | 1.26.12 | `adkx`, `aguix`, `google.golang.org/adk/v2` |
+| `.../go-services/aguistore` | 1.26.12 | `aguix`, `google.golang.org/adk/v2`, `golang.org/x/text`; `modernc.org/sqlite`, `pgx` and `go-sql-driver/mysql` in its tests only |
 
 The kernel's 1.24 is `encoding/json`'s `omitzero`, which `Optional[T]` needs.
 `mcpx` follows the MCP SDK. `ginx` needs 1.26 because clearing Gin's transitive
 advisories pulls in `x/crypto` and `quic-go` releases that require it -- Gin
 requires `quic-go` directly for HTTP/3, which is how a router comes to carry a
-QUIC stack. None of that reaches the other modules. The highest floor, 1.26.10,
-is ADK v2.9.0's own, and every module that imports ADK takes it.
+QUIC stack. None of that reaches the other modules. The highest floor, 1.26.12,
+is ADK v2.10.0's own, and every module that imports ADK takes it.
 
 ## License
 
